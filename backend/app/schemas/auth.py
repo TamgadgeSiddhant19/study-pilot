@@ -93,6 +93,14 @@ class UserResponse(BaseModel):
     target_role: Optional[str] = "AI Systems Engineer"
     target_date: Optional[str] = "Nov 15"
     daily_flight_quota_hours: Optional[float] = 4.0
+
+    # Home wallpaper personalization
+    home_wallpaper_url: Optional[str] = None
+    home_wallpaper_filename: Optional[str] = None
+    home_wallpaper_pos_x: int = 50
+    home_wallpaper_pos_y: int = 50
+    home_wallpaper_zoom: float = 1.0
+    home_wallpaper_updated_at: Optional[datetime] = None
     
     is_onboarded: bool = False
     is_active: bool = True

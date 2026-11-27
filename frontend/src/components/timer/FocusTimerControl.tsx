@@ -85,14 +85,14 @@ export function FocusTimerControl() {
       <button
         type="button"
         onClick={togglePopover}
-        className={`h-8 px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer select-none ${
+        className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer select-none ${
           isRunning && !isPaused
             ? sessionType === "focus"
-              ? "bg-primary/10 border-primary text-primary dark:bg-primary/20 shadow-2xs"
-              : "bg-emerald-50 border-emerald-500 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+              ? "bg-violet-600/15 border-violet-500/50 text-violet-700 dark:text-violet-200 dark:bg-violet-500/20 shadow-xs"
+              : "bg-emerald-50 border-emerald-500/60 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
             : isPaused
-            ? "bg-amber-50 border-amber-300 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
-            : "bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10"
+            ? "bg-amber-50 border-amber-300 text-amber-700 dark:bg-amber-500/15 dark:border-amber-500/40 dark:text-amber-300"
+            : "bg-slate-100/90 dark:bg-[#14192b]/90 border-slate-200 dark:border-emerald-500/35 text-slate-700 dark:text-white hover:border-violet-500/40 dark:hover:border-emerald-400/60"
         }`}
         title="Open Pomodoro Focus Timer"
         aria-label="Pomodoro Focus Timer"
@@ -102,24 +102,30 @@ export function FocusTimerControl() {
           <span className="relative flex h-2 w-2">
             <span
               className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                sessionType === "focus" ? "bg-primary" : "bg-emerald-500"
+                sessionType === "focus" ? "bg-violet-500" : "bg-emerald-500"
               }`}
             />
             <span
               className={`relative inline-flex rounded-full h-2 w-2 ${
-                sessionType === "focus" ? "bg-primary" : "bg-emerald-500"
+                sessionType === "focus" ? "bg-violet-500" : "bg-emerald-500"
               }`}
             />
           </span>
         ) : isPaused ? (
           <span className="inline-flex rounded-full h-2 w-2 bg-amber-500" />
         ) : (
-          <Timer className="w-3.5 h-3.5 text-slate-500 dark:text-outline" />
+          <Timer className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
         )}
 
-        <span className="font-mono font-medium">
-          {isRunning || isPaused ? formatTime(remainingSeconds) : "Focus"}
+        <span className="font-mono font-semibold tracking-tight">
+          {isRunning || isPaused ? formatTime(remainingSeconds) : `Focus ${formatTime(remainingSeconds)}`}
         </span>
+
+        {!isRunning && !isPaused && (
+          <span className="w-5 h-5 rounded-full bg-emerald-500/15 dark:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 flex items-center justify-center">
+            <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
+          </span>
+        )}
 
         {linkedTask && isRunning && (
           <span className="hidden lg:inline text-[10px] max-w-[90px] truncate text-slate-400 font-normal">

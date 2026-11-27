@@ -30,6 +30,17 @@ class User(Base):
     target_date = Column(String(50), nullable=True)
     daily_flight_quota_hours = Column(Float, default=4.0)
 
+    # Personalization: Home-only custom wallpaper (Cloudinary reference & metadata)
+    home_wallpaper_url = Column(String(1024), nullable=True)
+    home_wallpaper_public_id = Column(String(255), nullable=True)
+    home_wallpaper_filename = Column(String(255), nullable=True)
+    home_wallpaper_mime_type = Column(String(100), nullable=True)
+    home_wallpaper_size_bytes = Column(Integer, nullable=True)
+    home_wallpaper_pos_x = Column(Integer, nullable=False, default=50)
+    home_wallpaper_pos_y = Column(Integer, nullable=False, default=50)
+    home_wallpaper_zoom = Column(Float, nullable=False, default=1.0)
+    home_wallpaper_updated_at = Column(DateTime(timezone=True), nullable=True)
+
     # Onboarding and account status
     is_onboarded = Column(Boolean, default=False, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)

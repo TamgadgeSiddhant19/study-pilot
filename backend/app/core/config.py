@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     JUDGE0_MAX_STDIN_SIZE_BYTES: int = 65536   # 64 KB
     JUDGE0_DEFAULT_CPU_TIME_LIMIT: float = 5.0 # 5.0 seconds
     JUDGE0_DEFAULT_MEMORY_LIMIT: int = 128000  # 128 MB in KB
+
+    # Cloudinary Media Storage
+    CLOUDINARY_CLOUD_NAME: str = ""
+    CLOUDINARY_API_KEY: str = ""
+    CLOUDINARY_API_SECRET: str = ""
     
     @classmethod
     def _clean_db_url(cls, v: str) -> str:

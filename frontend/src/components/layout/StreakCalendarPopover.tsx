@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getStreakData, StreakData } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 
 const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
@@ -43,7 +44,10 @@ export function StreakCalendarPopover() {
   const [currentDate, setCurrentDate] = useState(() => new Date(2026, 0, 1));
   const [todayISO, setTodayISO] = useState("");
 
+  const { isAuthenticated } = useAuth();
+
   const loadData = async () => {
+    if (!isAuthenticated) return;
     try {
       const data = await getStreakData();
       setStreakData(data);
@@ -56,8 +60,10 @@ export function StreakCalendarPopover() {
     const now = new Date();
     setCurrentDate(now);
     setTodayISO(now.toISOString().split("T")[0]);
-    loadData();
-  }, []);
+    if (isAuthenticated) {
+      loadData();
+    }
+  }, [isAuthenticated]);
 
   // Close on outside click
   useEffect(() => {

@@ -84,32 +84,32 @@
   --on-error-container: #be123c;
 }
 
-/* Dark Theme Variables (Stitch Technical Precision Workspace Dark) */
+/* Dark Theme Variables (Deep Navy + Violet/Indigo Glassmorphism) */
 .dark {
-  --surface-dim: #10141a;
-  --surface: #10141a;
-  --surface-bright: #353940;
-  --surface-container-lowest: #0a0e14;
-  --surface-container-low: #181c22;
-  --surface-container: #1c2026;
-  --surface-container-high: #262a31;
-  --surface-container-highest: #31353c;
+  --surface-dim: #080b16;
+  --surface: #0b0f1d;
+  --surface-bright: #252b42;
+  --surface-container-lowest: #060812;
+  --surface-container-low: #111525;
+  --surface-container: #14192b;
+  --surface-container-high: #1b2136;
+  --surface-container-highest: #232a42;
 
-  --on-surface: #dfe2eb;
-  --on-surface-variant: #c7c4d7;
-  --background: #10141a;
-  --on-background: #dfe2eb;
+  --on-surface: #f1f5f9;
+  --on-surface-variant: #94a3b8;
+  --background: #080b16;
+  --on-background: #f8fafc;
 
-  --outline: #908fa0;
-  --outline-variant: #464554;
+  --outline: #7c87a6;
+  --outline-variant: #252d47;
 
-  --primary: #4f46e5;
+  --primary: #7c3aed;
   --on-primary: #ffffff;
-  --primary-container: #818cf8;
+  --primary-container: #a78bfa;
   --on-primary-container: #ffffff;
   --inverse-primary: #6366f1;
 
-  --secondary: #0ea5e9;
+  --secondary: #38bdf8;
   --on-secondary: #ffffff;
   --secondary-container: #0284c7;
   --on-secondary-container: #ffffff;
@@ -181,5 +181,81 @@ code, kbd, samp, pre, .font-mono {
 ::-webkit-scrollbar-thumb {
   background: var(--outline-variant);
   border-radius: 9999px;
+}
+
+/* Refined Glassmorphism & Ambient Workspace Utilities */
+.sp-glass-card {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 8px 24px -12px rgba(79, 70, 229, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(16px);
+}
+
+.dark .sp-glass-card {
+  background: linear-gradient(155deg, rgba(22, 27, 48, 0.88) 0%, rgba(12, 16, 30, 0.94) 100%);
+  border: 1px solid rgba(139, 92, 246, 0.24);
+  box-shadow: 0 4px 24px -8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(167, 139, 250, 0.14);
+  backdrop-filter: blur(18px);
+}
+
+.sp-border-violet {
+  border-color: rgba(139, 92, 246, 0.38) !important;
+}
+.dark .sp-border-violet {
+  border-color: rgba(139, 92, 246, 0.38) !important;
+  box-shadow: 0 4px 24px -10px rgba(139, 92, 246, 0.22), inset 0 1px 0 rgba(167, 139, 250, 0.18);
+}
+
+.sp-border-amber {
+  border-color: rgba(245, 158, 11, 0.42) !important;
+}
+.dark .sp-border-amber {
+  border-color: rgba(245, 158, 11, 0.34) !important;
+  box-shadow: 0 4px 24px -10px rgba(245, 158, 11, 0.16), inset 0 1px 0 rgba(251, 191, 36, 0.14);
+}
+
+.sp-border-emerald {
+  border-color: rgba(16, 185, 129, 0.42) !important;
+}
+.dark .sp-border-emerald {
+  border-color: rgba(16, 185, 129, 0.34) !important;
+  box-shadow: 0 4px 24px -10px rgba(16, 185, 129, 0.18), inset 0 1px 0 rgba(52, 211, 153, 0.14);
+}
+
+.sp-border-indigo {
+  border-color: rgba(99, 102, 241, 0.4) !important;
+}
+.dark .sp-border-indigo {
+  border-color: rgba(129, 140, 248, 0.34) !important;
+  box-shadow: 0 4px 24px -10px rgba(99, 102, 241, 0.2), inset 0 1px 0 rgba(165, 180, 252, 0.16);
+}
+
+.sp-glass-card-hover {
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sp-glass-card-hover:hover {
+  border-color: rgba(99, 102, 241, 0.5);
+  box-shadow: 0 8px 28px -10px rgba(79, 70, 229, 0.18);
+}
+
+.dark .sp-glass-card-hover:hover {
+  border-color: rgba(167, 139, 250, 0.45);
+  box-shadow: 0 10px 32px -10px rgba(124, 58, 237, 0.28), inset 0 1px 0 rgba(196, 181, 253, 0.2);
+}
+
+.sp-workspace-bg {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(at 15% 0%, rgba(99, 102, 241, 0.06) 0px, transparent 45%),
+    radial-gradient(at 85% 10%, rgba(139, 92, 246, 0.05) 0px, transparent 40%);
+}
+
+.dark .sp-workspace-bg {
+  background-color: #080b16;
+  background-image:
+    radial-gradient(at 18% 0%, rgba(124, 58, 237, 0.15) 0px, transparent 50%),
+    radial-gradient(at 88% 8%, rgba(56, 189, 248, 0.08) 0px, transparent 42%),
+    radial-gradient(at 50% 100%, rgba(79, 70, 229, 0.08) 0px, transparent 50%);
 }
 

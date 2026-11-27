@@ -106,6 +106,12 @@ export interface AuthUser {
   is_active: boolean;
   name?: string;
   csrf_token?: string;
+  home_wallpaper_url?: string | null;
+  home_wallpaper_filename?: string | null;
+  home_wallpaper_pos_x?: number;
+  home_wallpaper_pos_y?: number;
+  home_wallpaper_zoom?: number;
+  home_wallpaper_updated_at?: string | null;
 }
 
 export interface AuthResponse {
@@ -170,6 +176,63 @@ export const getAuthMe = () =>
 
 export const updateAuthProfile = (data: Partial<AuthUser>) =>
   fetchJSON<AuthUser>("/auth/profile", { method: "PATCH", body: JSON.stringify(data) });
+
+export const uploadHomeWallpaper = async (
+  file: File,
+  transform?: { pos_x?: number; pos_y?: number; zoom?: number }
+): Promise<AuthUser> => {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (transform?.pos_x !== undefined) formData.append("pos_x", String(Math.round(transform.pos_x)));
+  if (transform?.pos_y !== undefined) formData.append("pos_y", String(Math.round(transform.pos_y)));
+  if (transform?.zoom !== undefined) formData.append("zoom", String(transform.zoom));
+
+  const apiBase = getApiBase();
+  const token = getStoredToken();
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${apiBase}/users/me/wallpaper`, {
+    method: "POST",
+    body: formData,
+    headers,
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    let errorDetail = `Failed to upload wallpaper (${res.status})`;
+    try {
+      const errJson = await res.json();
+      if (errJson?.detail) errorDetail = errJson.detail;
+    } catch {}
+    throw new Error(errorDetail);
+  }
+
+  const updated = await res.json();
+  notifyDataChanged();
+  return updated;
+};
+
+export const updateHomeWallpaperTransform = async (transform: {
+  pos_x: number;
+  pos_y: number;
+  zoom: number;
+}): Promise<AuthUser> => {
+  const res = await fetchJSON<AuthUser>("/users/me/wallpaper", {
+    method: "PATCH",
+    body: JSON.stringify(transform),
+  });
+  notifyDataChanged();
+  return res;
+};
+
+export const removeHomeWallpaper = async (): Promise<AuthUser> => {
+  const res = await fetchJSON<AuthUser>("/users/me/wallpaper", { method: "DELETE" });
+  notifyDataChanged();
+  return res;
+};
 
 
 // 1. Overview Analytics

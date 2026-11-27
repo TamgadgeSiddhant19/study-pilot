@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { Settings, Save, RotateCcw, Moon, Sun, Cpu, Sliders, ShieldCheck } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { HomeWallpaperSettings } from "@/components/settings/HomeWallpaperSettings";
 
 export default function SettingsPage() {
   const { theme, toggleTheme } = useTheme();
@@ -64,6 +65,9 @@ export default function SettingsPage() {
                 <span>Active: {theme} Mode</span>
               </button>
             </div>
+
+            {/* Home Wallpaper Personalization */}
+            <HomeWallpaperSettings />
 
             {/* AI Provider */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-outline-variant/15 gap-3">
