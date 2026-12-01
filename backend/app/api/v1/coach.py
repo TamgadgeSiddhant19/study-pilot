@@ -22,6 +22,7 @@ from app.schemas.coach import (
     ActionExecutionResponse,
 )
 from app.services.study_coach_agent import StudyCoachAgent
+from app.services.agent.tools import execute_and_verify_proposal
 from app.services.llm import (
     get_llm_provider,
     coach_rate_limiter,
@@ -312,73 +313,23 @@ async def confirm_action_proposal(
             detail=f"Proposal #{proposal_id} has expired.",
         )
 
-    # Parse payload
-    try:
-        data = json.loads(proposal.payload)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Corrupted proposal payload: {e}",
+    result = await execute_and_verify_proposal(proposal, user_id=current_user.id, db=db)
+    if not result.get("success"):
+        err_msg = result.get("error", "Action verification failed.")
+        status_code = (
+            status.HTTP_404_NOT_FOUND
+            if "not found" in err_msg.lower() or "mismatch" in err_msg.lower()
+            else status.HTTP_400_BAD_REQUEST
         )
+        raise HTTPException(status_code=status_code, detail=err_msg)
 
-    if proposal.action_type == "create_tasks":
-        tasks_data = data.get("tasks", [])
-        created_count = 0
-        for item in tasks_data:
-            task = Task(
-                title=item.get("title", "Study Task"),
-                subject=item.get("subject", "General"),
-                priority=item.get("priority", "P1"),
-                estimated_minutes=item.get("duration_minutes", 45),
-                due_date=item.get("due_date", "Upcoming"),
-                status="todo",
-                completed=False,
-                user_id=current_user.id,
-            )
-            db.add(task)
-            created_count += 1
-
-        proposal.status = "confirmed"
-        proposal.executed_at = now
-        await db.commit()
-        return ActionExecutionResponse(
-            status="success",
-            proposal_id=proposal.id,
-            action_type=proposal.action_type,
-            message=f"Successfully created {created_count} study task(s).",
-            details={"tasks_created": created_count},
-        )
-
-    elif proposal.action_type == "reschedule_task":
-        task_id = data.get("task_id")
-        task = await db.get(Task, task_id)
-        if not task or task.user_id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Task #{task_id} not found or ownership mismatch.",
-            )
-
-        task.due_date = data.get("new_due_date", task.due_date)
-        if data.get("new_priority"):
-            task.priority = data.get("new_priority")
-        task.updated_at = now
-
-        proposal.status = "confirmed"
-        proposal.executed_at = now
-        await db.commit()
-        return ActionExecutionResponse(
-            status="success",
-            proposal_id=proposal.id,
-            action_type=proposal.action_type,
-            message=f"Task #{task.id} rescheduled to '{task.due_date}'.",
-            details={"task_id": task.id, "due_date": task.due_date},
-        )
-
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unknown action type: {proposal.action_type}",
-        )
+    return ActionExecutionResponse(
+        status="success",
+        proposal_id=proposal.id,
+        action_type=proposal.action_type,
+        message=result.get("message", "Action executed and verified."),
+        details=result.get("details", {}),
+    )
 
 
 @router.post("/actions/{proposal_id}/reject", response_model=ActionExecutionResponse)

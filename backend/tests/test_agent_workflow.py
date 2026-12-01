@@ -378,3 +378,156 @@ async def test_langgraph_bounded_iterations(
     assert result["final_response"] != ""
     assert result.get("error") is None
 
+
+# ==============================================================================
+# 5. SELECTIVE CONTEXT, CONVERSATIONAL CONFIRMATION, EMPTY USER & LLM FAILURE
+# ==============================================================================
+
+@pytest.mark.asyncio
+async def test_selective_context_for_concept_explanation(
+    db_session: AsyncSession,
+    test_user: User,
+):
+    """Generic concept questions ('Explain binary search.') should not needlessly query tasks/roadmaps/leetcode."""
+    result = await study_coach_graph.ainvoke(
+        {
+            "user_id": test_user.id,
+            "user_query": "Explain binary search.",
+            "conversation_id": None,
+            "response_preference": "balanced",
+            "knowledge_scope": "both",
+        },
+        config={"configurable": {"db": db_session, "provider": MockAgentLLM(), "history": []}},
+    )
+    assert result["intent"] == "CONCEPT_EXPLANATION"
+    assert "tasks" not in result["tool_results"]
+    assert "roadmaps" not in result["tool_results"]
+    assert "leetcode" not in result["tool_results"]
+    assert "graph_path" in result
+    assert result["execution_metadata"]["total_duration_ms"] >= 0
+
+
+@pytest.mark.asyncio
+async def test_study_recommendation_uses_real_context_without_mutation(
+    db_session: AsyncSession,
+    test_user: User,
+):
+    """'What should I study today?' inspects real tasks, roadmaps, and recent activity without creating tasks."""
+    before_count = len((await db_session.execute(select(Task).where(Task.user_id == test_user.id))).scalars().all())
+    mock_llm = MockAgentLLM()
+    result = await study_coach_graph.ainvoke(
+        {
+            "user_id": test_user.id,
+            "user_query": "What should I study today?",
+            "conversation_id": None,
+            "response_preference": "balanced",
+            "knowledge_scope": "both",
+        },
+        config={"configurable": {"db": db_session, "provider": mock_llm, "history": []}},
+    )
+    assert result["intent"] == "STUDY_RECOMMENDATION"
+    assert "tasks" in result["tool_results"]
+    assert "roadmaps" in result["tool_results"]
+    assert "recent_activity" in result["tool_results"]
+    assert len(result["proposed_actions"]) == 0
+    after_count = len((await db_session.execute(select(Task).where(Task.user_id == test_user.id))).scalars().all())
+    assert after_count == before_count
+
+
+@pytest.mark.asyncio
+async def test_conversational_plan_and_confirm_flow(
+    auth_client: AsyncClient,
+    db_session: AsyncSession,
+    test_user: User,
+):
+    """Scenario 3 & 4: 'Create a 7-day Java study plan.' -> pending proposal -> 'Add those tasks.' -> verified DB tasks."""
+    before_tasks = (await db_session.execute(select(Task).where(Task.user_id == test_user.id))).scalars().all()
+    before_count = len(before_tasks)
+
+    # Step 1: Ask for 7-day Java study plan
+    res_plan = await auth_client.post(
+        "/api/v1/coach/chat",
+        json={"message": "Create a 7-day Java study plan."},
+    )
+    assert res_plan.status_code == 200
+    plan_data = res_plan.json()
+    assert len(plan_data["proposed_actions"]) == 1
+    proposed_tasks = plan_data["proposed_actions"][0]["payload"]
+    assert any("Java" in t["title"] for t in proposed_tasks)
+
+    # DB must still be unchanged
+    mid_tasks = (await db_session.execute(select(Task).where(Task.user_id == test_user.id))).scalars().all()
+    assert len(mid_tasks) == before_count
+
+    # Step 2: Reply conversationally "Add those tasks."
+    res_confirm = await auth_client.post(
+        "/api/v1/coach/chat",
+        json={
+            "message": "Add those tasks.",
+            "conversation_id": plan_data["conversation_id"],
+        },
+    )
+    assert res_confirm.status_code == 200
+    confirm_data = res_confirm.json()
+    assert "Done" in confirm_data["content"]
+    assert "Verified Agent Action" in confirm_data["grounding_source"]
+
+    # Verify tasks now exist in DB
+    after_tasks = (await db_session.execute(select(Task).where(Task.user_id == test_user.id))).scalars().all()
+    assert len(after_tasks) == before_count + len(proposed_tasks)
+
+
+@pytest.mark.asyncio
+async def test_empty_user_receives_honest_guidance(
+    db_session: AsyncSession,
+):
+    """New user with zero tasks/sessions receives empty-state instruction rather than fabricated stats."""
+    from app.core.security import hash_password
+
+    empty_user = User(
+        email="empty_agent_user@studypilot.ai",
+        password_hash=hash_password("StrongPassword123!"),
+        full_name="New Learner",
+        account_type="student",
+        is_active=True,
+    )
+    db_session.add(empty_user)
+    await db_session.commit()
+    await db_session.refresh(empty_user)
+
+    mock_llm = MockAgentLLM()
+    result = await study_coach_graph.ainvoke(
+        {
+            "user_id": empty_user.id,
+            "user_query": "What should I study today?",
+            "conversation_id": None,
+            "response_preference": "balanced",
+            "knowledge_scope": "both",
+        },
+        config={"configurable": {"db": db_session, "provider": mock_llm, "history": []}},
+    )
+    assert "EMPTY USER GUIDANCE" in (mock_llm.last_system_instruction or "")
+    assert result["final_response"] != ""
+
+
+@pytest.mark.asyncio
+async def test_llm_failure_returns_graceful_http_error(
+    auth_client: AsyncClient,
+):
+    """When the LLM provider times out, /coach/chat returns 504 instead of fabricating a response."""
+    from app.services.llm import LLMTimeoutError
+
+    class FailingLLM(LLMProvider):
+        @property
+        def provider_name(self): return "failing"
+        @property
+        def model_name(self): return "failing"
+        async def generate_chat_response(self, messages, system_instruction=None, **kwargs):
+            raise LLMTimeoutError("Simulated timeout")
+        async def health_check(self):
+            return {"status": "error"}
+
+    set_llm_provider_override(FailingLLM())
+    res = await auth_client.post("/api/v1/coach/chat", json={"message": "What should I study today?"})
+    assert res.status_code == 504
+

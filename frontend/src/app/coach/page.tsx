@@ -36,6 +36,7 @@ import {
   ActionProposal,
   RAGSource,
 } from "@/lib/api";
+import { FormattedMessage } from "@/components/coach/FormattedMessage";
 
 const SUGGESTED_PROMPTS = [
   { label: "Plan my week", prompt: "Plan my study schedule for this week based on my target role." },
@@ -66,6 +67,25 @@ function CoachChat() {
 
   // Proposal confirmation state
   const [actionStates, setActionStates] = useState<Record<number, "pending" | "confirming" | "confirmed" | "rejected">>({});
+  const [agentStatusIdx, setAgentStatusIdx] = useState(0);
+
+  const AGENT_STATUS_STEPS = [
+    "Analyzing your study progress...",
+    "Checking your roadmap & tasks...",
+    "Searching your uploaded notes...",
+    "Preparing your study plan...",
+  ];
+
+  useEffect(() => {
+    if (!sending) {
+      setAgentStatusIdx(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setAgentStatusIdx((prev) => (prev + 1) % AGENT_STATUS_STEPS.length);
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [sending]);
 
   const handleConfirmProposal = async (proposalId: number) => {
     setActionStates((prev) => ({ ...prev, [proposalId]: "confirming" }));
@@ -74,6 +94,7 @@ function CoachChat() {
       setActionStates((prev) => ({ ...prev, [proposalId]: "confirmed" }));
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("task-created"));
+        window.dispatchEvent(new CustomEvent("studypilot-data-changed"));
       }
     } catch (err: any) {
       alert(err?.message || "Failed to confirm action proposal");
@@ -434,7 +455,11 @@ function CoachChat() {
                         </div>
                       )}
 
-                      <div className="whitespace-pre-wrap">{msg.content}</div>
+                      {isUser ? (
+                        <div className="whitespace-pre-wrap">{msg.content}</div>
+                      ) : (
+                        <FormattedMessage content={msg.content} />
+                      )}
 
                       {/* RAG Source Citations */}
                       {!isUser && msg.sources && msg.sources.length > 0 && (
@@ -524,21 +549,29 @@ function CoachChat() {
 
                                 {/* Action Buttons */}
                                 {!isConfirmed && !isRejected && (
-                                  <div className="flex items-center gap-2 pt-1">
+                                  <div className="flex flex-wrap items-center gap-2 pt-1">
                                     <button
                                       onClick={() => handleConfirmProposal(proposal.id)}
                                       disabled={isConfirming}
                                       className="h-7 px-3 rounded-lg bg-primary hover:bg-primary/95 text-white text-[11px] font-semibold flex items-center gap-1 shadow-2xs transition-all cursor-pointer disabled:opacity-50"
                                     >
                                       {isConfirming ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
-                                      <span>Confirm &amp; Add to Schedule</span>
+                                      <span>Add to My Plan</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setInputMsg(`Modify the proposed plan (${proposal.summary}): `)}
+                                      disabled={isConfirming}
+                                      className="h-7 px-2.5 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 text-[11px] font-medium cursor-pointer"
+                                    >
+                                      Modify
                                     </button>
                                     <button
                                       onClick={() => handleRejectProposal(proposal.id)}
                                       disabled={isConfirming}
                                       className="h-7 px-2.5 rounded-lg text-slate-500 hover:text-slate-700 dark:text-slate-400 text-[11px] font-medium cursor-pointer"
                                     >
-                                      Dismiss
+                                      Cancel
                                     </button>
                                   </div>
                                 )}
@@ -580,7 +613,7 @@ function CoachChat() {
                 </div>
                 <div className="bg-white dark:bg-[#181c22] border border-slate-200/80 dark:border-white/10 rounded-2xl p-3.5 text-xs text-slate-500 flex items-center gap-2">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
-                  <span>Searching learning documents & generating answer...</span>
+                  <span>{AGENT_STATUS_STEPS[agentStatusIdx]}</span>
                 </div>
               </div>
             )}

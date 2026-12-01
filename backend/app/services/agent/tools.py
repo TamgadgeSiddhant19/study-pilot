@@ -57,6 +57,19 @@ class ProposeRescheduleInput(BaseModel):
     rationale: str = Field(min_length=5, max_length=500, description="Reason for rescheduling")
 
 
+class ProposeCompleteTaskInput(BaseModel):
+    task_id: int = Field(description="ID of the task to mark complete")
+    rationale: str = Field(default="User requested marking task complete", min_length=3, max_length=500)
+
+
+class ProposeFocusSessionInput(BaseModel):
+    subject: str = Field(min_length=2, max_length=120)
+    duration_minutes: int = Field(default=25, ge=5, le=180)
+    session_type: str = Field(default="pomodoro", pattern="^(pomodoro|deep_work|custom)$")
+    task_id: Optional[int] = Field(default=None)
+    rationale: str = Field(default="Scheduled focus session", min_length=3, max_length=500)
+
+
 # ---------------------------------------------------------------------------
 # Service-Wrapping Tool Functions
 # All functions strictly enforce authenticated user ownership.
@@ -443,4 +456,278 @@ async def tool_propose_task_reschedule(
         "details": payload_data,
         "confirmation_required": True,
     }
+
+
+async def tool_get_recent_activity(
+    user_id: int,
+    db: AsyncSession,
+    days: int = 7,
+) -> Dict[str, Any]:
+    """Retrieve recent completed tasks, focus sessions, and solved LeetCode problems for the authenticated user."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+
+    recent_tasks_stmt = (
+        select(Task)
+        .where(Task.user_id == user_id, Task.completed == True)
+        .order_by(Task.id.desc())
+        .limit(5)
+    )
+    recent_tasks = (await db.execute(recent_tasks_stmt)).scalars().all()
+
+    recent_sessions_stmt = (
+        select(StudySession)
+        .where(StudySession.user_id == user_id, StudySession.created_at >= cutoff)
+        .order_by(StudySession.created_at.desc())
+        .limit(5)
+    )
+    recent_sessions = (await db.execute(recent_sessions_stmt)).scalars().all()
+
+    recent_lc_stmt = (
+        select(LeetCodeProblem)
+        .where(LeetCodeProblem.user_id == user_id, LeetCodeProblem.status == "Solved")
+        .order_by(LeetCodeProblem.id.desc())
+        .limit(5)
+    )
+    recent_lc = (await db.execute(recent_lc_stmt)).scalars().all()
+
+    return {
+        "recent_completed_tasks": [
+            {"id": t.id, "title": t.title, "subject": t.subject}
+            for t in recent_tasks
+        ],
+        "recent_focus_sessions": [
+            {
+                "id": s.id,
+                "subject": s.subject,
+                "duration_minutes": s.duration_minutes,
+                "session_type": s.session_type,
+            }
+            for s in recent_sessions
+        ],
+        "recent_leetcode_solved": [
+            {
+                "id": p.id,
+                "problem_number": p.problem_number,
+                "title": p.title,
+                "difficulty": p.difficulty,
+            }
+            for p in recent_lc
+        ],
+    }
+
+
+async def tool_propose_complete_task(
+    user_id: int,
+    db: AsyncSession,
+    conversation_id: Optional[int],
+    input_data: ProposeCompleteTaskInput,
+) -> Dict[str, Any]:
+    """Propose marking a user-owned task as completed, requiring explicit confirmation."""
+    task = await db.get(Task, input_data.task_id)
+    if not task or task.user_id != user_id:
+        return {"error": f"Task #{input_data.task_id} not found or permission denied"}
+
+    now = datetime.now(timezone.utc)
+    proposal = CoachActionProposal(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        action_type="complete_task",
+        status="pending",
+        summary=f"Mark task #{task.id} ('{task.title}') as completed",
+        payload=json.dumps({
+            "task_id": task.id,
+            "task_title": task.title,
+            "rationale": input_data.rationale,
+        }),
+        expires_at=now + timedelta(hours=2),
+    )
+    db.add(proposal)
+    await db.commit()
+    await db.refresh(proposal)
+
+    return {
+        "proposal_id": proposal.id,
+        "action_type": proposal.action_type,
+        "status": "pending_confirmation",
+        "summary": proposal.summary,
+        "confirmation_required": True,
+    }
+
+
+async def tool_propose_focus_session(
+    user_id: int,
+    db: AsyncSession,
+    conversation_id: Optional[int],
+    input_data: ProposeFocusSessionInput,
+) -> Dict[str, Any]:
+    """Propose logging/scheduling a focus session for the authenticated user."""
+    if input_data.task_id is not None:
+        task = await db.get(Task, input_data.task_id)
+        if not task or task.user_id != user_id:
+            return {"error": f"Task #{input_data.task_id} not found or permission denied"}
+
+    now = datetime.now(timezone.utc)
+    payload_data = {
+        "subject": input_data.subject,
+        "duration_minutes": input_data.duration_minutes,
+        "session_type": input_data.session_type,
+        "task_id": input_data.task_id,
+        "rationale": input_data.rationale,
+    }
+    proposal = CoachActionProposal(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        action_type="create_focus_session",
+        status="pending",
+        summary=f"Log {input_data.duration_minutes}m {input_data.session_type} session on '{input_data.subject}'",
+        payload=json.dumps(payload_data),
+        expires_at=now + timedelta(hours=2),
+    )
+    db.add(proposal)
+    await db.commit()
+    await db.refresh(proposal)
+
+    return {
+        "proposal_id": proposal.id,
+        "action_type": proposal.action_type,
+        "status": "pending_confirmation",
+        "summary": proposal.summary,
+        "details": payload_data,
+        "confirmation_required": True,
+    }
+
+
+async def execute_and_verify_proposal(
+    proposal: CoachActionProposal,
+    user_id: int,
+    db: AsyncSession,
+) -> Dict[str, Any]:
+    """
+    Executes a confirmed CoachActionProposal strictly for the authenticated user,
+    then re-queries the database to verify persistence before returning a structured result.
+    """
+    if proposal.user_id != user_id:
+        return {"success": False, "error": "Permission denied: proposal belongs to another user."}
+
+    now = datetime.now(timezone.utc)
+    try:
+        data = json.loads(proposal.payload)
+    except Exception as exc:
+        return {"success": False, "error": f"Corrupted proposal payload: {exc}"}
+
+    if proposal.action_type == "create_tasks":
+        tasks_data = data.get("tasks", [])
+        new_tasks: List[Task] = []
+        for item in tasks_data:
+            t = Task(
+                title=item.get("title", "Study Task"),
+                subject=item.get("subject", "General"),
+                priority=item.get("priority", "P1"),
+                estimated_minutes=item.get("duration_minutes", 45),
+                due_date=item.get("due_date", "Upcoming"),
+                status="todo",
+                completed=False,
+                user_id=user_id,
+            )
+            db.add(t)
+            new_tasks.append(t)
+
+        proposal.status = "confirmed"
+        proposal.executed_at = now
+        await db.commit()
+
+        # Explicit DB verification
+        created_ids = [t.id for t in new_tasks if t.id is not None]
+        verified_count = 0
+        if created_ids:
+            verified_count = await db.scalar(
+                select(func.count(Task.id)).where(Task.id.in_(created_ids), Task.user_id == user_id)
+            ) or 0
+
+        return {
+            "success": verified_count == len(new_tasks),
+            "verified": verified_count == len(new_tasks),
+            "action_type": proposal.action_type,
+            "proposal_id": proposal.id,
+            "message": f"Successfully created and verified {verified_count} study task(s).",
+            "details": {"tasks_created": verified_count, "task_ids": created_ids},
+        }
+
+    if proposal.action_type == "reschedule_task":
+        task_id = data.get("task_id")
+        task = await db.get(Task, task_id)
+        if not task or task.user_id != user_id:
+            return {"success": False, "error": f"Task #{task_id} not found or ownership mismatch."}
+
+        task.due_date = data.get("new_due_date", task.due_date)
+        if data.get("new_priority"):
+            task.priority = data.get("new_priority")
+        task.updated_at = now
+
+        proposal.status = "confirmed"
+        proposal.executed_at = now
+        await db.commit()
+        await db.refresh(task)
+
+        return {
+            "success": True,
+            "verified": task.due_date == data.get("new_due_date", task.due_date),
+            "action_type": proposal.action_type,
+            "proposal_id": proposal.id,
+            "message": f"Task #{task.id} rescheduled to '{task.due_date}'.",
+            "details": {"task_id": task.id, "due_date": task.due_date},
+        }
+
+    if proposal.action_type == "complete_task":
+        task_id = data.get("task_id")
+        task = await db.get(Task, task_id)
+        if not task or task.user_id != user_id:
+            return {"success": False, "error": f"Task #{task_id} not found or ownership mismatch."}
+
+        task.completed = True
+        task.status = "completed"
+        task.completed_at = now
+        task.updated_at = now
+
+        proposal.status = "confirmed"
+        proposal.executed_at = now
+        await db.commit()
+        await db.refresh(task)
+
+        return {
+            "success": bool(task.completed),
+            "verified": bool(task.completed),
+            "action_type": proposal.action_type,
+            "proposal_id": proposal.id,
+            "message": f"Marked task #{task.id} ('{task.title}') as completed.",
+            "details": {"task_id": task.id, "completed": task.completed},
+        }
+
+    if proposal.action_type == "create_focus_session":
+        session_obj = StudySession(
+            user_id=user_id,
+            task_id=data.get("task_id"),
+            subject=data.get("subject", "Study Focus"),
+            duration_minutes=int(data.get("duration_minutes", 25)),
+            session_type=data.get("session_type", "pomodoro"),
+            completed=True,
+            notes=data.get("rationale"),
+        )
+        db.add(session_obj)
+        proposal.status = "confirmed"
+        proposal.executed_at = now
+        await db.commit()
+        await db.refresh(session_obj)
+
+        verified = await db.get(StudySession, session_obj.id)
+        return {
+            "success": verified is not None and verified.user_id == user_id,
+            "verified": verified is not None and verified.user_id == user_id,
+            "action_type": proposal.action_type,
+            "proposal_id": proposal.id,
+            "message": f"Logged {session_obj.duration_minutes}m focus session on '{session_obj.subject}'.",
+            "details": {"session_id": session_obj.id},
+        }
+
+    return {"success": False, "error": f"Unknown action type: {proposal.action_type}"}
 
