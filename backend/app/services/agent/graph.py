@@ -207,7 +207,7 @@ async def classify_intent_node(state: CoachAgentState, config: Optional[Runnable
         intent = "WEEKLY_PLAN"
     elif any(k in q for k in ["plan", "schedule", "curriculum", "create tasks", "study plan", "create a"]):
         intent = "DAILY_PLAN"
-    elif any(k in q for k in ["what should i study", "recommend", "next topic", "where to start", "study tonight", "study today"]):
+    elif any(k in q for k in ["what should i study", "study next", "best topic", "recommend", "next topic", "where to start", "study tonight", "study today"]):
         intent = "STUDY_RECOMMENDATION"
     elif any(k in q for k in ["uploaded", "document", "pdf", "from my notes", "my note", "summarize my"]):
         intent = "DOCUMENT_QA"
@@ -215,7 +215,7 @@ async def classify_intent_node(state: CoachAgentState, config: Optional[Runnable
         intent = "CONCEPT_EXPLANATION"
     elif any(k in q for k in ["revise", "revision", "srs", "flashcard", "spaced repetition"]):
         intent = "REVISION_PLANNING"
-    elif any(k in q for k in ["leetcode", "dsa", "coding problem", "solve", "code"]):
+    elif any(k in q for k in ["leetcode", "dsa", "coding problem", "practice problem", "solve", "code"]):
         intent = "CODE_HELP"
     elif any(k in q for k in ["roadmap", "milestone", "skill path"]):
         intent = "ROADMAP_GUIDANCE"
@@ -352,9 +352,9 @@ async def plan_tools_node(state: CoachAgentState, config: Optional[RunnableConfi
 
     # 2. LeetCode summary
     if intent in ("CODE_HELP", "REVISION_PLANNING", "STUDY_RECOMMENDATION", "PROGRESS_ANALYSIS", "WEEKLY_PLAN", "DAILY_PLAN") or any(
-        w in q for w in ["leetcode", "dsa", "srs", "problems", "solved"]
+        w in q for w in ["leetcode", "dsa", "srs", "problem", "problems", "practice", "solved"]
     ):
-        if intent != "CODE_HELP" or any(w in q for w in ["my", "progress", "recommend", "problem", "leetcode"]):
+        if intent != "CODE_HELP" or any(w in q for w in ["my", "progress", "recommend", "problem", "practice", "leetcode"]):
             tools_to_run.append({"tool": "get_leetcode_summary", "params": {}})
 
     # 3. Tasks retrieval

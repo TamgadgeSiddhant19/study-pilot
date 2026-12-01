@@ -148,8 +148,8 @@ class DeterministicProvider(LLMProvider):
                 "2. Compute `mid = left + (right - left) // 2` to avoid overflow.\n"
                 "3. Compare `nums[mid]` with `target` and discard half the search space each step."
             )
-        # 3. Personalized planning / study recommendations / progress / tasks
-        elif any(w in query_lower for w in ["plan", "schedule", "week", "today", "tonight", "study", "recommend", "progress", "task", "roadmap", "revise"]):
+        # 3. Personalized planning / study recommendations / progress / tasks / practice
+        elif any(w in query_lower for w in ["plan", "schedule", "week", "today", "tonight", "study", "recommend", "progress", "task", "roadmap", "revise", "leetcode", "practice", "problem"]):
             grounding = "Personalized Study Context"
             lines = [f"### Personalized Guidance for {first_name} ({ctx['target_role']})"]
 
@@ -157,15 +157,14 @@ class DeterministicProvider(LLMProvider):
                 lines.append(
                     "You're starting with a clean slate (0 tasks, 0 focus sessions, and 0 solved problems logged so far)."
                 )
-            else:
-                if ctx["tasks_summary"]:
-                    lines.append(f"- **Tasks:** {ctx['tasks_summary']}")
-                if ctx["leetcode_summary"]:
-                    lines.append(f"- **Coding Practice:** {ctx['leetcode_summary']}")
-                if ctx["roadmaps"]:
-                    lines.append(f"- **Roadmap:** {ctx['roadmaps'][0]}")
-                if ctx["recent_activity"]:
-                    lines.append(f"- **{ctx['recent_activity']}**")
+            if ctx["tasks_summary"]:
+                lines.append(f"- **Tasks:** {ctx['tasks_summary']}")
+            if ctx["leetcode_summary"]:
+                lines.append(f"- **Coding Practice:** {ctx['leetcode_summary']}")
+            if ctx["roadmaps"]:
+                lines.append(f"- **Roadmap:** {ctx['roadmaps'][0]}")
+            if ctx["recent_activity"] and not ctx["is_empty_user"]:
+                lines.append(f"- **{ctx['recent_activity']}**")
 
             if ctx["task_items"]:
                 lines.append("\n**Your Current Queue:**")
