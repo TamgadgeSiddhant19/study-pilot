@@ -751,3 +751,680 @@ export const getCodeStatus = (token: string, language = "python"): Promise<CodeE
 export const getSupportedLanguages = (): Promise<SupportedLanguageItem[]> =>
   fetchJSON<SupportedLanguageItem[]>("/code/languages");
 
+export interface CodeExplainRequest {
+  source_code: string;
+  language: string;
+  problem_title?: string;
+  problem_description?: string;
+  execution_output?: string;
+  execution_error?: string;
+}
+
+export interface CodeExplanationSections {
+  overview: string;
+  approach: string;
+  step_by_step: string[];
+  example_walkthrough?: string | null;
+  key_concepts: string[];
+  improvements: string[];
+  summary: string;
+}
+
+export interface CodeExplainResponse {
+  language: string;
+  sections: CodeExplanationSections;
+  model: string;
+  has_execution_context: boolean;
+  inference_ms: number;
+}
+
+export const explainCode = (payload: CodeExplainRequest): Promise<CodeExplainResponse> =>
+  fetchJSON<CodeExplainResponse>("/code/explain", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export interface DebugTestCaseItem {
+  input?: string;
+  expected_output?: string;
+  actual_output?: string;
+  passed?: boolean;
+  error?: string;
+}
+
+export interface CodeDebugRequest {
+  source_code: string;
+  language: string;
+  problem_title?: string;
+  problem_description?: string;
+  compiler_error?: string;
+  runtime_error?: string;
+  execution_output?: string;
+  expected_output?: string;
+  actual_output?: string;
+  test_results?: DebugTestCaseItem[];
+  failed_test_cases?: DebugTestCaseItem[];
+}
+
+export interface DebugErrorLocation {
+  line?: number | null;
+  column?: number | null;
+  snippet?: string | null;
+}
+
+export interface CodeDebugResponse {
+  language: string;
+  analysis_mode: "execution_backed" | "static_analysis";
+  error_detected: boolean;
+  error_category: "compilation" | "runtime" | "logical" | "potential" | "none";
+  severity: "critical" | "high" | "medium" | "low" | "info";
+  root_cause: string;
+  error_location?: DebugErrorLocation | null;
+  explanation: string;
+  suggested_fix: string;
+  corrected_code?: string | null;
+  prevention_tips: string[];
+  confidence: "high" | "medium" | "low";
+  additional_notes?: string | null;
+  model: string;
+  inference_ms: number;
+}
+
+export const debugCode = (payload: CodeDebugRequest): Promise<CodeDebugResponse> =>
+  fetchJSON<CodeDebugResponse>("/code/debug", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export interface CodeComplexityRequest {
+  source_code: string;
+  language: string;
+  problem_title?: string;
+  problem_description?: string;
+}
+
+export interface ComplexityDetail {
+  big_o: string;
+  explanation: string;
+  assumptions: string[];
+}
+
+export interface BottleneckItem {
+  section: string;
+  line_start?: number | null;
+  line_end?: number | null;
+  reason: string;
+  impact: string;
+}
+
+export interface OptimizationSuggestion {
+  approach: string;
+  expected_time?: string | null;
+  expected_space?: string | null;
+  trade_offs: string;
+  pseudocode?: string | null;
+}
+
+export interface CodeComplexityResponse {
+  language: string;
+  overview: string;
+  time_complexity: ComplexityDetail;
+  space_complexity: ComplexityDetail;
+  best_case?: ComplexityDetail | null;
+  average_case?: ComplexityDetail | null;
+  worst_case?: ComplexityDetail | null;
+  reasoning: string;
+  bottlenecks: BottleneckItem[];
+  optimizations: OptimizationSuggestion[];
+  assumptions: string[];
+  confidence: "high" | "medium" | "low";
+  summary: string;
+  estimate_disclaimer: string;
+  model: string;
+  inference_ms: number;
+}
+
+export const analyzeComplexity = (payload: CodeComplexityRequest): Promise<CodeComplexityResponse> =>
+  fetchJSON<CodeComplexityResponse>("/code/complexity", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export interface PreviousHintItem {
+  hint_level: number;
+  hint_title: string;
+  hint_content: string;
+}
+
+export interface CodeHintRequest {
+  problem_id: number;
+  problem_title?: string;
+  problem_description?: string;
+  examples?: string[];
+  constraints?: string[];
+  difficulty?: string;
+  topic?: string;
+  pattern?: string;
+  language: string;
+  source_code?: string;
+  failed_test_cases?: DebugTestCaseItem[];
+  execution_error?: string;
+  current_hint_level?: number;
+  reveal_solution?: boolean;
+  previous_hints?: PreviousHintItem[];
+  user_question?: string;
+}
+
+export interface CodeHintHistoryItem {
+  hint_level: number;
+  hint_title: string;
+  hint_content: string;
+  learning_objective: string;
+  next_step: string;
+  is_solution_revealed: boolean;
+  solution_content?: string | null;
+  created_at?: string | null;
+}
+
+export interface HintAnalyticsSummary {
+  hints_requested: number;
+  highest_level: number;
+  solution_revealed: boolean;
+  is_solved: boolean;
+  attempts: number;
+}
+
+export interface CodeHintResponse {
+  problem_id: number;
+  hint_level: number;
+  hint_title: string;
+  hint_content: string;
+  learning_objective: string;
+  next_step: string;
+  is_solution_revealed: boolean;
+  solution_content?: string | null;
+  history: CodeHintHistoryItem[];
+  analytics?: HintAnalyticsSummary | null;
+  model: string;
+  inference_ms: number;
+}
+
+export interface CodeHintSessionResponse {
+  problem_id: number;
+  highest_level: number;
+  is_solution_revealed: boolean;
+  hints: CodeHintHistoryItem[];
+  analytics?: HintAnalyticsSummary | null;
+}
+
+export const requestCodeHint = (payload: CodeHintRequest): Promise<CodeHintResponse> =>
+  fetchJSON<CodeHintResponse>("/code/hints", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const getCodeHintSession = (problemId: number): Promise<CodeHintSessionResponse> =>
+  fetchJSON<CodeHintSessionResponse>(`/code/hints/${problemId}`);
+
+export const resetCodeHintSession = (problemId: number): Promise<{ status: string; problem_id: number }> =>
+  fetchJSON<{ status: string; problem_id: number }>("/code/hints/reset", {
+    method: "POST",
+    body: JSON.stringify({ problem_id: problemId }),
+  });
+
+export type TestCategoryType = "normal" | "edge" | "boundary" | "stress";
+export type ExpectedOutputStatusType = "verified" | "inferred" | "unavailable";
+export type TestExecutionVerdictType =
+  | "passed"
+  | "failed"
+  | "compilation_error"
+  | "runtime_error"
+  | "comparison_unavailable"
+  | "timeout";
+
+export interface GeneratedTestCase {
+  test_case_id: string;
+  category: TestCategoryType;
+  title: string;
+  description: string;
+  input: string;
+  expected_output?: string | null;
+  explanation: string;
+  difficulty: string;
+  constraints_checked: string[];
+  confidence: "high" | "medium" | "low";
+  expected_output_status: ExpectedOutputStatusType;
+  comparison_mode: "exact" | "unordered_tokens" | "numeric_tolerance";
+}
+
+export interface TestGenerateRequest {
+  problem_id: number;
+  problem_title?: string;
+  problem_description?: string;
+  constraints?: string[];
+  examples?: { input: string; expected_output: string }[];
+  difficulty?: string;
+  language: string;
+  source_code?: string;
+  max_cases?: number;
+  regenerate?: boolean;
+}
+
+export interface TestGenerateResponse {
+  problem_id: number;
+  language: string;
+  test_cases: GeneratedTestCase[];
+  missing_context_warning?: string | null;
+  model: string;
+  inference_ms: number;
+}
+
+export interface TestCaseExecutionResult {
+  test_case_id: string;
+  title: string;
+  category: TestCategoryType;
+  input: string;
+  expected_output?: string | null;
+  expected_output_status: ExpectedOutputStatusType;
+  actual_output?: string | null;
+  verdict: TestExecutionVerdictType;
+  status: string;
+  status_id: number;
+  compiler_error?: string | null;
+  runtime_error?: string | null;
+  time?: string | null;
+  memory?: number | null;
+  failure_explanation?: string | null;
+}
+
+export interface TestRunResponse {
+  problem_id: number;
+  language: string;
+  total: number;
+  passed_count: number;
+  failed_count: number;
+  error_count: number;
+  unavailable_count: number;
+  results: TestCaseExecutionResult[];
+}
+
+export interface TestSessionResponse {
+  problem_id: number;
+  language?: string | null;
+  test_cases: GeneratedTestCase[];
+  last_run?: TestRunResponse | null;
+}
+
+export const generateTestCases = (payload: TestGenerateRequest): Promise<TestGenerateResponse> =>
+  fetchJSON<TestGenerateResponse>("/code/tests/generate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const getGeneratedTests = (problemId: number): Promise<TestSessionResponse> =>
+  fetchJSON<TestSessionResponse>(`/code/tests/${problemId}`);
+
+export const runGeneratedTests = (payload: {
+  problem_id: number;
+  language: string;
+  source_code: string;
+  test_case_ids?: string[];
+}): Promise<TestRunResponse> =>
+  fetchJSON<TestRunResponse>("/code/tests/run", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export type ReviewSeverityType = "critical" | "high" | "medium" | "low" | "informational";
+export type ReviewCategoryType =
+  | "readability"
+  | "maintainability"
+  | "performance"
+  | "best_practices"
+  | "error_handling"
+  | "security"
+  | "code_smell";
+
+export interface CodeReviewRequest {
+  source_code: string;
+  language: string;
+  problem_id?: number;
+  problem_title?: string;
+  problem_description?: string;
+  execution_output?: string;
+  execution_error?: string;
+  complexity_summary?: string;
+}
+
+export interface CodeReviewFinding {
+  finding_id: string;
+  title: string;
+  category: ReviewCategoryType;
+  severity: ReviewSeverityType;
+  description: string;
+  why_it_matters: string;
+  suggested_improvement: string;
+  line_start?: number | null;
+  line_end?: number | null;
+  confidence: "high" | "medium" | "low";
+}
+
+export interface CodeReviewResponse {
+  language: string;
+  overall_assessment: string;
+  overall_quality: "excellent" | "good" | "fair" | "needs_work";
+  strengths: string[];
+  findings: CodeReviewFinding[];
+  suggested_refactoring?: string | null;
+  summary: string;
+  review_disclaimer: string;
+  model: string;
+  inference_ms: number;
+}
+
+export const reviewCode = (payload: CodeReviewRequest): Promise<CodeReviewResponse> =>
+  fetchJSON<CodeReviewResponse>("/code/review", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export type InterviewType = "dsa" | "coding_fundamentals" | "problem_solving";
+export type InterviewDifficulty = "Easy" | "Medium" | "Hard";
+export type InterviewStyle = "practice" | "timed";
+export type InterviewStage =
+  | "introduction"
+  | "problem_discussion"
+  | "approach_evaluation"
+  | "coding"
+  | "follow_up"
+  | "final_evaluation"
+  | "completed";
+
+export interface InterviewMessageItem {
+  role: "interviewer" | "candidate";
+  content: string;
+  stage: InterviewStage;
+  created_at?: string | null;
+}
+
+export interface InterviewEvaluation {
+  overall_assessment: string;
+  evaluation_criteria_note: string;
+  strengths: string[];
+  weaknesses: string[];
+  missed_edge_cases: string[];
+  approach_quality: string;
+  code_quality: string;
+  complexity_analysis: string;
+  communication_feedback: string;
+  recommended_topics: string[];
+  suggested_next_problems: string[];
+  code_correctness_grounded: boolean;
+}
+
+export interface InterviewSessionResponse {
+  session_id: number;
+  interview_type: InterviewType;
+  difficulty: InterviewDifficulty;
+  topic: string;
+  language: string;
+  duration_minutes: number;
+  style: InterviewStyle;
+  stage: InterviewStage;
+  status: "active" | "completed" | "interrupted";
+  problem_id?: number | null;
+  problem_title: string;
+  problem_description: string;
+  examples: { input: string; expected_output: string }[];
+  constraints: string[];
+  messages: InterviewMessageItem[];
+  latest_code?: string | null;
+  latest_execution?: Record<string, any> | null;
+  evaluation?: InterviewEvaluation | null;
+  started_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface InterviewListItem {
+  session_id: number;
+  problem_title: string;
+  difficulty: InterviewDifficulty;
+  topic: string;
+  language: string;
+  stage: InterviewStage;
+  status: "active" | "completed" | "interrupted";
+  started_at?: string | null;
+}
+
+export const startInterview = (payload: {
+  interview_type: InterviewType;
+  difficulty: InterviewDifficulty;
+  topic: string;
+  language: string;
+  duration_minutes: number;
+  style: InterviewStyle;
+  problem_id?: number;
+  problem_title?: string;
+  problem_description?: string;
+  examples?: { input: string; expected_output: string }[];
+  constraints?: string[];
+}): Promise<InterviewSessionResponse> =>
+  fetchJSON<InterviewSessionResponse>("/code/interview/start", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const listInterviews = (): Promise<InterviewListItem[]> =>
+  fetchJSON<InterviewListItem[]>("/code/interview");
+
+export const getInterview = (sessionId: number): Promise<InterviewSessionResponse> =>
+  fetchJSON<InterviewSessionResponse>(`/code/interview/${sessionId}`);
+
+export const respondInterview = (
+  sessionId: number,
+  payload: { message: string; source_code?: string; request_hint?: boolean }
+): Promise<InterviewSessionResponse> =>
+  fetchJSON<InterviewSessionResponse>(`/code/interview/${sessionId}/respond`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const submitInterviewCode = (
+  sessionId: number,
+  payload: { source_code: string; stdin?: string; language?: string }
+): Promise<InterviewSessionResponse> =>
+  fetchJSON<InterviewSessionResponse>(`/code/interview/${sessionId}/submit-code`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const endInterview = (sessionId: number): Promise<InterviewSessionResponse> =>
+  fetchJSON<InterviewSessionResponse>(`/code/interview/${sessionId}/end`, {
+    method: "POST",
+  });
+
+// 10. StudyPilot CodeLab — Stage 8: Coding Performance & Learning Insights
+export interface CodingActivityItem {
+  id: number;
+  problem_number?: number | null;
+  problem_title?: string | null;
+  topic?: string | null;
+  difficulty?: string | null;
+  language: string;
+  event_type: string;
+  outcome: string;
+  error_category?: string | null;
+  mistake_tag?: string | null;
+  duration_seconds?: number | null;
+  created_at?: string | null;
+}
+
+export interface CodingOverviewResponse {
+  has_activity: boolean;
+  range_days: number;
+  problems_attempted: number;
+  problems_solved: number;
+  problems_failed: number;
+  problems_partial: number;
+  problems_abandoned: number;
+  overall_success_rate: number;
+  current_streak_days: number;
+  longest_streak_days: number;
+  total_practice_seconds?: number | null;
+  total_submissions: number;
+  languages_used: Record<string, number>;
+  hints_used_count: number;
+  debug_sessions_count: number;
+  interviews_completed: number;
+  recent_activity: CodingActivityItem[];
+}
+
+export interface TopicPerformanceItem {
+  topic: string;
+  attempted: number;
+  solved: number;
+  success_rate: number;
+  recent_performance: string;
+  mastery_status: "insufficient_data" | "needs_focus" | "developing" | "proficient" | "mastered";
+}
+
+export interface DifficultyPerformanceItem {
+  difficulty: string;
+  attempted: number;
+  solved: number;
+  success_rate: number;
+  trend: string;
+}
+
+export interface HeatmapDayItem {
+  date: string;
+  attempted: number;
+  solved: number;
+  sessions: number;
+  practice_minutes: number;
+}
+
+export interface TrendPointItem {
+  period_label: string;
+  attempted: number;
+  solved: number;
+  success_rate: number;
+  attempt_to_success_ratio?: number | null;
+}
+
+export interface CodingTrendsResponse {
+  trends: TrendPointItem[];
+  interview_sessions_total: number;
+  interview_grounded_passes: number;
+  avg_solving_seconds?: number | null;
+}
+
+export interface WeaknessItem {
+  area: string;
+  weakness_type: "observed" | "possible";
+  confidence: "high" | "medium" | "low";
+  reason: string;
+  evidence_count: number;
+}
+
+export interface RecurringMistakeItem {
+  mistake: string;
+  source_type: "observed" | "ai_suggested";
+  occurrences: number;
+  description: string;
+}
+
+export interface LearningRecommendationItem {
+  recommended_topic: string;
+  reason: string;
+  suggested_difficulty: InterviewDifficulty;
+  recommended_problems_count: number;
+  suggested_resources: string[];
+  suggested_task_title: string;
+}
+
+export interface RecommendationsResponse {
+  insufficient_data: boolean;
+  message?: string | null;
+  recommendations: LearningRecommendationItem[];
+}
+
+export interface CodingProgressReportResponse {
+  report_id?: number | null;
+  period: "weekly" | "monthly";
+  insufficient_data: boolean;
+  overall_summary: string;
+  problems_attempted: number;
+  problems_solved: number;
+  strongest_topics: string[];
+  weakest_topics: string[];
+  recently_improved: string[];
+  recurring_mistakes: string[];
+  difficulty_summary: Record<string, any>;
+  interview_summary?: string | null;
+  recommended_next_steps: string[];
+  cached: boolean;
+  generated_at?: string | null;
+}
+
+export const recordCodingActivity = (payload: {
+  problem_number?: number;
+  problem_title?: string;
+  topic?: string;
+  difficulty?: string;
+  language: string;
+  event_type: "execute" | "submit" | "test_run" | "debug" | "hint" | "complexity" | "review" | "interview";
+  outcome: "solved" | "passed" | "failed" | "compilation_error" | "runtime_error" | "timeout" | "partial" | "abandoned" | "info";
+  source_code?: string;
+}) =>
+  fetchJSON<CodingActivityItem>("/codelab/insights/activity", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const getCodingOverview = (rangeDays = 30) =>
+  fetchJSON<CodingOverviewResponse>(`/codelab/insights/overview?range_days=${rangeDays}`);
+
+export const getTopicPerformance = (rangeDays = 90) =>
+  fetchJSON<TopicPerformanceItem[]>(`/codelab/insights/topics?range_days=${rangeDays}`);
+
+export const getDifficultyPerformance = (rangeDays = 90) =>
+  fetchJSON<DifficultyPerformanceItem[]>(`/codelab/insights/difficulty?range_days=${rangeDays}`);
+
+export const getCodingHeatmap = (rangeDays = 90) =>
+  fetchJSON<HeatmapDayItem[]>(`/codelab/insights/heatmap?range_days=${rangeDays}`);
+
+export const getCodingTrends = (rangeDays = 30) =>
+  fetchJSON<CodingTrendsResponse>(`/codelab/insights/trends?range_days=${rangeDays}`);
+
+export const getCodingWeaknesses = () =>
+  fetchJSON<WeaknessItem[]>("/codelab/insights/weaknesses");
+
+export const getRecurringMistakes = () =>
+  fetchJSON<RecurringMistakeItem[]>("/codelab/insights/mistakes");
+
+export const generateCodingRecommendations = () =>
+  fetchJSON<RecommendationsResponse>("/codelab/insights/recommendations", { method: "POST" });
+
+export const createTaskFromRecommendation = (payload: {
+  title: string;
+  subject?: string;
+  description?: string;
+  priority?: "P0" | "P1" | "P2";
+  estimated_minutes?: number;
+  confirmed: boolean;
+}) =>
+  fetchJSON<{ status: string; task_id: number; title: string; subject: string }>(
+    "/codelab/insights/recommendations/create-task",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+
+export const generateCodingReport = (period: "weekly" | "monthly", forceRefresh = false) =>
+  fetchJSON<CodingProgressReportResponse>("/codelab/insights/reports/generate", {
+    method: "POST",
+    body: JSON.stringify({ period, force_refresh: forceRefresh }),
+  });
+
+export const listCodingReports = () =>
+  fetchJSON<CodingProgressReportResponse[]>("/codelab/insights/reports");
+

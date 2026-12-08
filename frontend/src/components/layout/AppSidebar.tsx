@@ -56,6 +56,12 @@ export function AppSidebar() {
       badgeTone: "cyan",
     },
     {
+      label: "Coding Insights",
+      href: "/insights",
+      icon: TrendingUp,
+      isActive: (path) => path.startsWith("/insights"),
+    },
+    {
       label: "Practice",
       href: "/leetcode",
       icon: Code2,

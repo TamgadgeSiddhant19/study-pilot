@@ -17,6 +17,8 @@ from app.api.v1.users import router as users_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.knowledge import router as knowledge_router
 from app.api.v1.code import router as code_router
+from app.api.v1.codelab_intelligence import router as codelab_intelligence_router
+from app.api.v1.codelab_insights import router as codelab_insights_router
 
 logger = logging.getLogger("studypilot.main")
 
@@ -67,6 +69,8 @@ app.include_router(knowledge_router, prefix="/api/v1")
 app.include_router(coach_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(code_router, prefix="/api/v1")
+app.include_router(codelab_intelligence_router, prefix="/api/v1")
+app.include_router(codelab_insights_router, prefix="/api/v1")
 
 
 @app.get("/")

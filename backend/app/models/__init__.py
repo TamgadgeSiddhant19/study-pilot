@@ -6,6 +6,7 @@ from app.models.leetcode import LeetCodeProblem
 from app.models.resource import LearningResource
 from app.models.coach import CoachConversation, CoachMessage, CoachActionProposal
 from app.models.document import Document, DocumentChunk
+from app.models.codelab import CodingActivityEvent
 
 __all__ = [
     "User",
@@ -21,4 +22,5 @@ __all__ = [
     "CoachActionProposal",
     "Document",
     "DocumentChunk",
+    "CodingActivityEvent",
 ]
