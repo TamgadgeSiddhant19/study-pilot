@@ -50,10 +50,20 @@ export const notifyDataChanged = () => {
   }
 };
 
-async function fetchJSON<T>(endpoint: string, options?: RequestInit): Promise<T> {
+function getCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)studypilot_csrf=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+async function fetchJSON<T>(
+  endpoint: string,
+  options?: RequestInit & { timeoutMs?: number }
+): Promise<T> {
   const apiBase = getApiBase();
   const url = `${apiBase}${endpoint}`;
   const token = getStoredToken();
+  const timeoutMs = options?.timeoutMs ?? 45000;
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -64,10 +74,22 @@ async function fetchJSON<T>(endpoint: string, options?: RequestInit): Promise<T>
     headers["Authorization"] = `Bearer ${token}`;
   }
 
+  const method = (options?.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && !headers["X-CSRF-Token"]) {
+    const csrf = getCsrfCookie();
+    if (csrf) {
+      headers["X-CSRF-Token"] = csrf;
+    }
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   try {
     const res = await fetch(url, {
       credentials: "include",
       ...options,
+      signal: options?.signal ?? controller.signal,
       headers,
     });
     if (!res.ok) {
@@ -82,8 +104,15 @@ async function fetchJSON<T>(endpoint: string, options?: RequestInit): Promise<T>
     }
     return await res.json();
   } catch (err: any) {
-    console.error(`[API Error] ${endpoint}:`, err);
+    if (err?.name === "AbortError") {
+      throw new Error("Request timed out. Please check your connection and try again.");
+    }
+    if (process.env.NODE_ENV !== "production") {
+      console.error(`[API Error] ${endpoint}:`, err);
+    }
     throw err;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

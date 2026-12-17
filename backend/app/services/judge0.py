@@ -77,13 +77,19 @@ def _b64_encode(text: Optional[str]) -> str:
     return base64.b64encode(text.encode("utf-8")).decode("utf-8")
 
 
+MAX_DECODED_OUTPUT_CHARS = 65536
+
+
 def _b64_decode(text: Optional[str]) -> Optional[str]:
     if not text:
         return None
     try:
-        return base64.b64decode(text.encode("utf-8")).decode("utf-8", errors="replace")
+        decoded = base64.b64decode(text.encode("utf-8")).decode("utf-8", errors="replace")
     except Exception:
-        return text
+        decoded = text
+    if len(decoded) > MAX_DECODED_OUTPUT_CHARS:
+        return decoded[:MAX_DECODED_OUTPUT_CHARS] + "\n...[output truncated at 64KB]"
+    return decoded
 
 
 class Judge0Service:

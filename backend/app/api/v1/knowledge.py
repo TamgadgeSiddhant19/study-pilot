@@ -1,3 +1,4 @@
+import logging
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,8 +19,11 @@ from app.schemas.knowledge import (
 )
 from app.services.rag.ingestion import DocumentIngestionService
 from app.services.rag.retrieval import RAGRetrievalService, extract_section_heading
+from app.services.llm.rate_limiter import UserRateLimiter
 
+logger = logging.getLogger("studypilot.rag.api")
 router = APIRouter(prefix="/knowledge", tags=["RAG Knowledge Base"])
+rag_ingest_rate_limiter = UserRateLimiter(max_requests=30, window_seconds=60)
 
 
 @router.post("/documents", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
@@ -32,6 +36,7 @@ async def upload_document(
     Upload and ingest a study document (PDF, Markdown, or Text).
     Validates file integrity, extracts text, generates embeddings, and indexes chunks into pgvector.
     """
+    rag_ingest_rate_limiter.check_rate_limit(f"rag_{current_user.id}")
     if not file.filename:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -55,9 +60,10 @@ async def upload_document(
             detail=str(e),
         )
     except Exception as e:
+        logger.exception("Document ingestion failed for user %s", current_user.id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to ingest document: {str(e)}",
+            detail="Failed to ingest document. Please verify the file and try again.",
         )
 
 

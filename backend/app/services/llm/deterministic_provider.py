@@ -63,7 +63,7 @@ def _extract_verified_block(sys_instr: str) -> Dict[str, Any]:
             in_recs = False
 
     # Parse RAG sources
-    src_pattern = re.compile(r'\[Source \d+: ([^\]]+)\]\n"""\n(.*?)\n"""', re.DOTALL)
+    src_pattern = re.compile(r'\[Source \d+: (.+?)\]\n"""\n(.*?)\n"""', re.DOTALL)
     for m in src_pattern.finditer(sys_instr):
         data["rag_sources"].append({"header": m.group(1), "snippet": m.group(2).strip()})
 

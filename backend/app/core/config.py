@@ -139,14 +139,30 @@ class Settings(BaseSettings):
             if v.startswith("[") and v.endswith("]"):
                 try:
                     parsed = json.loads(v)
-                    return list(set(default_origins + parsed))
+                    return list(dict.fromkeys(parsed)) if parsed else default_origins
                 except Exception:
                     pass
             origins = [x.strip() for x in v.split(",") if x.strip()]
-            return list(set(default_origins + origins))
+            return list(dict.fromkeys(origins)) if origins else default_origins
         elif isinstance(v, list):
-            return list(set(default_origins + v))
+            return list(dict.fromkeys(v)) if v else default_origins
         return default_origins
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT.strip().lower() == "production"
+
+    def validate_security_settings(self) -> None:
+        default_secret = "studypilot-secure-jwt-secret-key-2026-production-token"
+        if self.is_production:
+            if self.SECRET_KEY == default_secret or len(self.SECRET_KEY.strip()) < 32:
+                raise RuntimeError(
+                    "Production startup blocked: SECRET_KEY must be set to a strong >=32-char secret."
+                )
+            if self.DEBUG:
+                raise RuntimeError(
+                    "Production startup blocked: DEBUG must be false in production."
+                )
 
     model_config = SettingsConfigDict(
         env_file=".env",

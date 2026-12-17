@@ -20,8 +20,10 @@ from app.schemas.auth import (
     UserResponse,
     TokenResponse,
 )
+from app.services.llm.rate_limiter import UserRateLimiter
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+auth_rate_limiter = UserRateLimiter(max_requests=20, window_seconds=60)
 
 
 def _set_auth_cookies(response: Response, token: str, csrf_token: str) -> None:
@@ -61,6 +63,7 @@ def _clear_auth_cookies(response: Response) -> None:
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     user_in: UserRegister,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
@@ -69,6 +72,8 @@ async def register(
     Prevents duplicate accounts via database check and unique constraint.
     Sets HttpOnly session cookie and returns authentication token.
     """
+    client_ip = request.client.host if request.client else "unknown"
+    auth_rate_limiter.check_rate_limit(f"auth_reg_{client_ip}")
     normalized_email = user_in.email.strip().lower()
 
     # Check for duplicate email
@@ -201,6 +206,11 @@ async def login_demo(
     db: AsyncSession = Depends(get_db),
 ):
     """Direct one-click login endpoint for development and demonstration."""
+    if settings.is_production:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo login is disabled in production.",
+        )
     user = await _get_or_create_demo_user(db)
 
     access_token = create_access_token({"sub": str(user.id), "email": user.email})
@@ -223,6 +233,7 @@ async def login_demo(
 @router.post("/login", response_model=TokenResponse)
 async def login(
     credentials: UserLogin,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
@@ -231,9 +242,11 @@ async def login(
     Returns generic 401 error on invalid credentials without exposing
     whether the email exists in the system.
     """
+    client_ip = request.client.host if request.client else "unknown"
+    auth_rate_limiter.check_rate_limit(f"auth_login_{client_ip}")
     normalized_email = credentials.email.strip().lower()
 
-    if normalized_email == DEMO_EMAIL and credentials.password == DEMO_PASSWORD:
+    if not settings.is_production and normalized_email == DEMO_EMAIL and credentials.password == DEMO_PASSWORD:
         user = await _get_or_create_demo_user(db)
     else:
         stmt = select(User).where(User.email == normalized_email)

@@ -94,8 +94,21 @@ def reset_provider_and_rate_limiter():
 
 
 @pytest.mark.asyncio
-async def test_new_user_with_no_coding_history(auth_client: AsyncClient):
-    ov = await auth_client.get("/api/v1/codelab/insights/overview")
+async def test_new_user_with_no_coding_history(client: AsyncClient, db_session: AsyncSession):
+    from app.core.security import hash_password, create_access_token
+    fresh_user = User(
+        email="fresh_insights_user@studypilot.io",
+        password_hash=hash_password("FreshPass123!"),
+        full_name="Fresh Insights User",
+        is_active=True,
+    )
+    db_session.add(fresh_user)
+    await db_session.commit()
+    await db_session.refresh(fresh_user)
+    token = create_access_token({"sub": str(fresh_user.id), "email": fresh_user.email})
+    headers = {"Authorization": f"Bearer {token}"}
+
+    ov = await client.get("/api/v1/codelab/insights/overview", headers=headers)
     assert ov.status_code == 200
     data = ov.json()
     assert data["has_activity"] is False
@@ -103,11 +116,15 @@ async def test_new_user_with_no_coding_history(auth_client: AsyncClient):
     assert data["problems_solved"] == 0
     assert data["overall_success_rate"] == 0.0
 
-    rec = await auth_client.post("/api/v1/codelab/insights/recommendations")
+    rec = await client.post("/api/v1/codelab/insights/recommendations", headers=headers)
     assert rec.status_code == 200
     assert rec.json()["insufficient_data"] is True
 
-    rep = await auth_client.post("/api/v1/codelab/insights/reports/generate", json={"period": "weekly"})
+    rep = await client.post(
+        "/api/v1/codelab/insights/reports/generate",
+        json={"period": "weekly"},
+        headers=headers,
+    )
     assert rep.status_code == 200
     assert rep.json()["insufficient_data"] is True
 

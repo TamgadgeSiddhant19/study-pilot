@@ -1049,7 +1049,8 @@ class CodeLabIntelligenceService:
                 "problem_description": problem_description,
                 "history": [],
                 "request_hint": False,
-            }
+            },
+            config={"recursion_limit": 10},
         )
 
         conv = CoachConversation(
@@ -1133,7 +1134,8 @@ class CodeLabIntelligenceService:
                 "execution_result": sess.latest_execution,
                 "request_hint": req.request_hint and sess.style == "practice",
                 "advance_stage": req.advance_stage,
-            }
+            },
+            config={"recursion_limit": 10},
         )
 
         cfg_msg = next((m for m in conv.messages if m.depth == "interview_config"), None)
@@ -1217,7 +1219,8 @@ class CodeLabIntelligenceService:
                 "source_code": req.source_code,
                 "execution_result": exec_dict,
                 "request_hint": False,
-            }
+            },
+            config={"recursion_limit": 10},
         )
 
         cfg_msg = next((m for m in conv.messages if m.depth == "interview_config"), None)
@@ -1282,7 +1285,8 @@ class CodeLabIntelligenceService:
                 "history": history,
                 "source_code": sess.latest_code,
                 "execution_result": sess.latest_execution,
-            }
+            },
+            config={"recursion_limit": 10},
         )
 
         cfg_msg = next((m for m in conv.messages if m.depth == "interview_config"), None)

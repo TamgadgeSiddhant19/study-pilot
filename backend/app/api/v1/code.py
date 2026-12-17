@@ -3,6 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import get_current_user
+from app.core.config import settings
 from app.models.user import User
 from app.schemas.code import (
     CodeExecutionRequest,
@@ -10,10 +11,12 @@ from app.schemas.code import (
     SupportedLanguageItem,
 )
 from app.services.judge0 import judge0_service
+from app.services.llm.rate_limiter import UserRateLimiter
 
 logger = logging.getLogger("studypilot.code")
 
 router = APIRouter(prefix="/code", tags=["CodeLab Execution Engine"])
+code_exec_rate_limiter = UserRateLimiter(max_requests=30, window_seconds=60)
 
 
 @router.post("/execute", response_model=CodeExecutionResponse)
@@ -30,6 +33,7 @@ async def execute_code(
         f"User {current_user.id} ({current_user.email}) submitted {req.language} code for execution "
         f"({len(req.source_code)} bytes)"
     )
+    code_exec_rate_limiter.check_rate_limit(f"exec_{current_user.id}")
 
     result = await judge0_service.execute_code(req)
     return result
