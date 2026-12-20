@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useAuth } from "@/context/AuthContext";
+import { useLayout } from "@/context/LayoutContext";
 import {
   Sparkles,
   Bot,
@@ -60,6 +61,7 @@ const SUGGESTED_PROMPTS = [
 
 function CoachChat() {
   const { user, loading: authLoading } = useAuth();
+  const { sidebarOffsetClass } = useLayout();
   const searchParams = useSearchParams();
   const initialPrompt = searchParams.get("prompt");
 
@@ -538,7 +540,7 @@ function CoachChat() {
     <div className="min-h-screen bg-background text-on-surface">
       <AppSidebar />
 
-      <div className="lg:pl-64 pl-0">
+      <div className={sidebarOffsetClass}>
         <AppHeader />
 
         <main

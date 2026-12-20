@@ -25,6 +25,7 @@ import {
   FileCode,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useLayout } from "@/context/LayoutContext";
 import {
   getResources,
   createResource,
@@ -40,6 +41,7 @@ import {
 
 export default function ResourcesPage() {
   const { user, loading: authLoading } = useAuth();
+  const { sidebarOffsetClass } = useLayout();
   const [activeTab, setActiveTab] = useState<"documents" | "links">("documents");
 
   // RAG Documents State
@@ -186,7 +188,7 @@ export default function ResourcesPage() {
       <AppSidebar />
       <AppHeader />
 
-      <main className="lg:pl-64 pl-0 pt-16 min-h-screen">
+      <main className={`${sidebarOffsetClass} pt-16 min-h-screen`}>
         <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-6xl mx-auto">
           {/* Top Navigation Switcher */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-white/10">

@@ -6,11 +6,13 @@ import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { Timer, Play, Pause, RotateCcw, Clock, CheckCircle2, Flame, Zap, Award, Target } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useLayout } from "@/context/LayoutContext";
 import { useFocusTimer } from "@/context/FocusTimerContext";
 import { getSessions, getFocusStats, FocusSession, FocusStats } from "@/lib/api";
 
 export default function FocusSessionsPage() {
   const { user, loading: authLoading } = useAuth();
+  const { sidebarOffsetClass } = useLayout();
   const {
     isRunning,
     isPaused,
@@ -90,19 +92,25 @@ export default function FocusSessionsPage() {
       <AppSidebar />
       <AppHeader />
 
-      <main className="lg:pl-64 pl-0 pt-16 min-h-screen">
+      <main className={`${sidebarOffsetClass} pt-16 min-h-screen`}>
         <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
-          {/* My Progress Sub-Navigation Tabs */}
+          {/* Goals & Focus Sub-Navigation Tabs */}
           <div className="flex items-center gap-2 pb-2 border-b border-slate-200/80 dark:border-white/10 text-xs">
+            <span className="px-3 py-1.5 rounded-lg bg-primary text-white font-semibold shadow-2xs">
+              Focus Sessions
+            </span>
+            <Link
+              href="/onboarding"
+              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 font-medium transition-colors"
+            >
+              Learning Goals
+            </Link>
             <Link
               href="/analytics"
               className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 font-medium transition-colors"
             >
-              Progress &amp; Mastery
+              My Progress
             </Link>
-            <span className="px-3 py-1.5 rounded-lg bg-primary text-white font-semibold shadow-2xs">
-              Focus Sessions
-            </span>
           </div>
 
           {/* Header */}

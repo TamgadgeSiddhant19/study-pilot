@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useAuth } from "@/context/AuthContext";
+import { useLayout } from "@/context/LayoutContext";
 import {
   Network,
   Clock,
@@ -32,6 +33,7 @@ function getRecommendedSlugForRole(role?: string | null): string {
 
 export default function RoadmapsPage() {
   const { user, loading: authLoading } = useAuth();
+  const { sidebarOffsetClass } = useLayout();
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
   const [activeSlug, setActiveSlug] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
@@ -162,7 +164,7 @@ export default function RoadmapsPage() {
       <AppSidebar />
       <AppHeader />
 
-      <main className="lg:pl-64 pl-0 pt-16 min-h-screen">
+      <main className={`${sidebarOffsetClass} pt-16 min-h-screen`}>
         <div className="p-4 sm:p-6 lg:p-8 space-y-6">
           {/* My Plan Sub-Navigation Tabs */}
           <div className="flex items-center gap-2 pb-2 border-b border-slate-200/80 dark:border-white/10 text-xs">

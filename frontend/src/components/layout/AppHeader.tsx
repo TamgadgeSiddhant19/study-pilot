@@ -30,7 +30,7 @@ export function AppHeader({ title, onAddTaskClick }: AppHeaderProps) {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const { user, logout, isAuthenticated } = useAuth();
-  const { toggleMobileSidebar, openQuickTask } = useLayout();
+  const { toggleMobileSidebar, openQuickTask, sidebarCollapsed } = useLayout();
   const [searchVal, setSearchVal] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -46,10 +46,11 @@ export function AppHeader({ title, onAddTaskClick }: AppHeaderProps) {
     if (pathname.startsWith("/codelab")) return "CodeLab";
     if (pathname.startsWith("/resources")) return "Resources";
     if (pathname.startsWith("/coach")) return "AI Study Coach";
+    if (pathname.startsWith("/insights")) return "Coding Insights";
     if (pathname.startsWith("/analytics")) return "My Progress";
-    if (pathname.startsWith("/focus")) return "Focus Sessions";
+    if (pathname.startsWith("/focus")) return "Goals & Focus";
     if (pathname.startsWith("/settings")) return "Settings";
-    if (pathname.startsWith("/onboarding")) return "Learning Profile";
+    if (pathname.startsWith("/onboarding")) return "Goals & Focus";
     return "Dashboard";
   };
 
@@ -90,7 +91,11 @@ export function AppHeader({ title, onAddTaskClick }: AppHeaderProps) {
   };
 
   return (
-    <header className="fixed top-0 left-0 lg:left-64 right-0 h-16 bg-white/85 dark:bg-[#080b16]/85 backdrop-blur-xl z-30 flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 border-b border-slate-200/80 dark:border-white/[0.07] transition-colors">
+    <header
+      className={`fixed top-0 left-0 ${
+        sidebarCollapsed ? "lg:left-[76px]" : "lg:left-64"
+      } right-0 h-16 bg-white/85 dark:bg-[#080b16]/85 backdrop-blur-xl z-30 flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 border-b border-slate-200/80 dark:border-white/[0.07] transition-all duration-200 ease-in-out`}
+    >
       {/* Left: Mobile hamburger + Search */}
       <div className="flex items-center gap-3 flex-1 min-w-0">
         <button

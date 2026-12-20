@@ -5,10 +5,12 @@ import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { Settings, Save, RotateCcw, Moon, Sun, Cpu, Sliders, ShieldCheck } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { useLayout } from "@/context/LayoutContext";
 import { HomeWallpaperSettings } from "@/components/settings/HomeWallpaperSettings";
 
 export default function SettingsPage() {
   const { theme, toggleTheme } = useTheme();
+  const { sidebarOffsetClass } = useLayout();
   const [provider, setProvider] = useState("deterministic");
   const [quota, setQuota] = useState(4.0);
   const [ease, setEase] = useState(2.5);
@@ -24,7 +26,7 @@ export default function SettingsPage() {
       <AppSidebar />
       <AppHeader />
 
-      <main className="lg:pl-64 pl-0 pt-16 min-h-screen">
+      <main className={`${sidebarOffsetClass} pt-16 min-h-screen`}>
         <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
           {/* Header */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">

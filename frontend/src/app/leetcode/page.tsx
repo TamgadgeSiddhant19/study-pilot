@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useAuth } from "@/context/AuthContext";
+import { useLayout } from "@/context/LayoutContext";
 import {
   getLeetCodeProblems,
   getLeetCodeStats,
@@ -56,6 +57,7 @@ const LOCAL_NOTES_KEY = "studypilot_sheet_notes_v1";
 
 export default function LeetCodeTrackerPage() {
   const { user, loading: authLoading } = useAuth();
+  const { sidebarOffsetClass } = useLayout();
 
   // Active view: "neetcode150" | "blind75" | "striver" | "custom_log"
   const [activeSheet, setActiveSheet] = useState<DSASheetId | "custom_log">("neetcode150");
@@ -375,7 +377,7 @@ export default function LeetCodeTrackerPage() {
       <AppSidebar />
       <AppHeader onLogSolvedClick={() => setShowAddModal(true)} />
 
-      <main className="lg:pl-64 pl-0 pt-16 min-h-screen bg-[#F8FAFC] dark:bg-background">
+      <main className={`${sidebarOffsetClass} pt-16 min-h-screen bg-[#F8FAFC] dark:bg-background`}>
         <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
           {/* Practice Sub-Navigation Tabs */}
           <div className="flex items-center gap-2 pb-2 border-b border-slate-200/80 dark:border-white/10 text-xs">

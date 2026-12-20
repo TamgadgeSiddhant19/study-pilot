@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useAuth } from "@/context/AuthContext";
+import { useLayout } from "@/context/LayoutContext";
 import {
   getCodingOverview,
   getTopicPerformance,
@@ -44,6 +45,7 @@ import {
 
 export default function CodingInsightsPage() {
   const { isAuthenticated, loading: authLoading } = useAuth();
+  const { sidebarOffsetClass } = useLayout();
 
   const [rangeDays, setRangeDays] = useState<number>(30);
   const [loading, setLoading] = useState<boolean>(true);
@@ -162,7 +164,7 @@ export default function CodingInsightsPage() {
   return (
     <div className="min-h-screen flex bg-background text-on-surface">
       <AppSidebar />
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+      <div className={`flex-1 flex flex-col min-w-0 ${sidebarOffsetClass}`}>
         <AppHeader />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">

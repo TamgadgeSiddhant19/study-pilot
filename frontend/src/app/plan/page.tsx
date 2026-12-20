@@ -32,7 +32,7 @@ import {
 
 export default function StudyPlanPage() {
   const { user, loading: authLoading } = useAuth();
-  const { openQuickTask } = useLayout();
+  const { openQuickTask, sidebarOffsetClass } = useLayout();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [quickTitle, setQuickTitle] = useState("");
@@ -155,7 +155,7 @@ export default function StudyPlanPage() {
     <div className="min-h-screen bg-background text-on-surface">
       <AppSidebar />
 
-      <div className="lg:pl-64 pl-0">
+      <div className={sidebarOffsetClass}>
         <AppHeader />
 
         <main className="pt-20 pb-16 px-4 sm:px-8 max-w-4xl mx-auto space-y-6 animate-in fade-in duration-200">
@@ -170,8 +170,15 @@ export default function StudyPlanPage() {
               </p>
             </div>
 
-            {/* Secondary navigation to Roadmaps */}
+            {/* Secondary navigation to Roadmaps & Goals */}
             <div className="flex items-center gap-2">
+              <Link
+                href="/onboarding"
+                className="h-9 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-primary" />
+                <span>Goals</span>
+              </Link>
               <Link
                 href="/roadmaps"
                 className="h-9 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"

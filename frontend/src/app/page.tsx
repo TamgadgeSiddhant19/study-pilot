@@ -33,7 +33,7 @@ import { Clock, Flame, CheckCircle2, Target } from "lucide-react";
 
 export default function HomePage() {
   const { user, loading: authLoading } = useAuth();
-  const { openQuickTask } = useLayout();
+  const { openQuickTask, sidebarOffsetClass } = useLayout();
   const { startTimer, setIsPopoverOpen } = useFocusTimer();
 
   const [overview, setOverview] = useState<OverviewData | null>(null);
@@ -229,7 +229,7 @@ export default function HomePage() {
     return (
       <div className="min-h-screen sp-workspace-bg text-on-surface">
         <AppSidebar />
-        <div className="lg:pl-64 pl-0">
+        <div className={sidebarOffsetClass}>
           <AppHeader />
           <main className="pt-22 pb-16 px-4 sm:px-6 lg:px-8 max-w-[1440px] mx-auto space-y-6">
             {/* Loading Skeleton */}
@@ -254,7 +254,7 @@ export default function HomePage() {
     <div className="min-h-screen sp-workspace-bg text-on-surface">
       <AppSidebar />
 
-      <div className="lg:pl-64 pl-0">
+      <div className={sidebarOffsetClass}>
         <AppHeader />
 
         <main className="pt-22 pb-14 px-4 sm:px-6 lg:px-8 max-w-[1440px] mx-auto space-y-5 animate-in fade-in duration-200">
