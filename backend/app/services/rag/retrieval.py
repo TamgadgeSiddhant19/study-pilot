@@ -105,7 +105,8 @@ class RAGRetrievalService:
             return []
 
         limit_k = top_k or settings.RAG_DEFAULT_TOP_K or 4
-        threshold = similarity_threshold if similarity_threshold is not None else settings.RAG_SIMILARITY_THRESHOLD
+        base_threshold = similarity_threshold if similarity_threshold is not None else settings.RAG_SIMILARITY_THRESHOLD
+        threshold = max(base_threshold, 0.85) if document_ids else base_threshold
 
         # 1. Embed search query
         provider = embedding_provider or get_embedding_provider()

@@ -24,6 +24,13 @@ import {
   X,
   Paperclip,
   Upload,
+  Copy,
+  Check,
+  GraduationCap,
+  HelpCircle,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import {
   getCoachConversations,
@@ -35,6 +42,7 @@ import {
   rejectActionProposal,
   getDocuments,
   uploadDocument,
+  deleteDocument,
   CoachMessage,
   StructuredPlan,
   ActionProposal,
@@ -133,6 +141,26 @@ function CoachChat() {
   const [libraryDocs, setLibraryDocs] = useState<DocumentItem[]>([]);
   const [showLibraryPicker, setShowLibraryPicker] = useState(false);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
+  const [copiedMsgId, setCopiedMsgId] = useState<number | null>(null);
+  const [collapsedSources, setCollapsedSources] = useState<Record<number, boolean>>({});
+
+  const handleCopyMessage = async (msgId: number, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgId(msgId);
+      setTimeout(() => setCopiedMsgId((prev) => (prev === msgId ? null : prev)), 1800);
+    } catch {}
+  };
+
+  const handleDeleteSavedDoc = async (docId: number) => {
+    try {
+      await deleteDocument(docId);
+      setAttachments((prev) => prev.filter((a) => a.documentId !== docId));
+      setLibraryDocs((prev) => prev.filter((d) => d.id !== docId));
+    } catch (err) {
+      console.error("Failed to delete document:", err);
+    }
+  };
 
   const formatFileSize = (bytes: number) => {
     if (!bytes || bytes <= 0) return "0 B";
@@ -507,7 +535,7 @@ function CoachChat() {
         <AppHeader />
 
         <main
-          className="pt-20 pb-8 px-4 sm:px-8 max-w-4xl mx-auto flex flex-col h-[calc(100vh-5rem)] relative"
+          className="pt-20 pb-5 px-4 sm:px-6 max-w-6xl mx-auto flex flex-col h-[100vh] relative"
           onDragOver={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -538,41 +566,91 @@ function CoachChat() {
               </p>
             </div>
           )}
-          {/* Header Bar */}
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-white/10 flex-shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                <Sparkles className="w-4 h-4" />
+          {/* Header + Scope/Mode Bar */}
+          <div className="pb-3 border-b border-slate-200/80 dark:border-white/10 flex-shrink-0 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h1 className="text-base font-semibold text-slate-900 dark:text-white leading-tight">
+                    AI Study Coach
+                  </h1>
+                  <p className="text-[11px] text-slate-500 dark:text-outline">
+                    Your personalized AI learning & document companion
+                  </p>
+                </div>
               </div>
-              <div>
-                <h1 className="text-base font-semibold text-slate-900 dark:text-white">
-                  AI Study Coach
-                </h1>
-                <p className="text-[11px] text-slate-500 dark:text-outline">
-                  Personalized study guidance and curriculum planning
-                </p>
+
+              <div className="flex items-center gap-2">
+                {activeConversationId && (
+                  <span className="hidden sm:inline-block text-[10px] text-slate-400 dark:text-outline font-mono px-2 py-1 rounded-lg bg-slate-100 dark:bg-white/5">
+                    Session #{activeConversationId}
+                  </span>
+                )}
+                <button
+                  onClick={handleQuickGeneratePlan}
+                  disabled={sending}
+                  className="h-8 px-3 rounded-lg bg-indigo-50 dark:bg-primary/20 text-primary text-xs font-semibold hover:bg-indigo-100 dark:hover:bg-primary/30 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Generate Study Plan</span>
+                </button>
+
+                {messages.length > 0 && (
+                  <button
+                    onClick={handleResetContext}
+                    title="Clear conversation"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:text-outline dark:hover:text-white transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleQuickGeneratePlan}
-                disabled={sending}
-                className="h-8 px-3 rounded-lg bg-indigo-50 dark:bg-primary/20 text-primary text-xs font-semibold hover:bg-indigo-100 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Generate Study Plan</span>
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200/80 dark:border-white/10">
+                {(["both", "documents", "general"] as const).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => setKnowledgeScope(sc)}
+                    disabled={sending}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                      knowledgeScope === sc
+                        ? "bg-primary text-white shadow-xs"
+                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    {sc === "both" ? "Docs + AI" : sc === "documents" ? "Docs Only" : "AI Only"}
+                  </button>
+                ))}
+              </div>
 
-              {messages.length > 0 && (
-                <button
-                  onClick={handleResetContext}
-                  title="Clear conversation"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:text-outline dark:hover:text-white transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-slate-500 dark:text-outline font-medium hidden sm:inline">
+                  Response Mode:
+                </span>
+                <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200/80 dark:border-white/10">
+                  {(["balanced", "step_by_step", "concise"] as const).map((pref) => (
+                    <button
+                      key={pref}
+                      type="button"
+                      onClick={() => setResponsePreference(pref)}
+                      disabled={sending}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        responsePreference === pref
+                          ? "bg-primary text-white shadow-xs"
+                          : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      {pref === "balanced" ? "Balanced" : pref === "step_by_step" ? "Step-by-Step" : "Concise"}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -615,8 +693,12 @@ function CoachChat() {
             </div>
           )}
 
+          {/* Two-Column Workspace */}
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-5 pt-3">
+            {/* Left Column: Chat Stream & Input */}
+            <div className="flex-1 min-w-0 flex flex-col min-h-0">
           {/* Conversation Stream */}
-          <div className="flex-1 overflow-y-auto py-4 space-y-4">
+          <div className="flex-1 overflow-y-auto py-2 pr-1 space-y-4">
             {loadingHistory ? (
               <div className="h-full flex items-center justify-center">
                 <Loader2 className="w-6 h-6 animate-spin text-primary" />
@@ -672,25 +754,45 @@ function CoachChat() {
                           : "bg-white dark:bg-[#181c22] border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-slate-100 rounded-bl-xs"
                       }`}
                     >
-                      {/* Grounding Status Pill */}
+                      {/* Grounding Status Pill + Source Count + Copy */}
                       {!isUser && (
-                        <div className="mb-2">
-                          {msg.rag_used && msg.sources && msg.sources.length > 0 && msg.evidence_sufficient !== false ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">
-                              <BookOpen className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                              <span>Document-Grounded Answer ({msg.sources.length} sources)</span>
-                            </span>
-                          ) : msg.evidence_sufficient === false || msg.grounding_source?.includes("Insufficient Evidence") ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
-                              <AlertCircle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                              <span>Insufficient Evidence in Uploaded Notes</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10">
-                              <Sparkles className="w-3 h-3 text-primary" />
-                              <span>General Technical Knowledge</span>
-                            </span>
-                          )}
+                        <div className="mb-2.5 flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {msg.rag_used && msg.sources && msg.sources.length > 0 && msg.evidence_sufficient !== false ? (
+                              <>
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">
+                                  <BookOpen className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                  <span>Document-Grounded Answer</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10">
+                                  <FileText className="w-3 h-3 text-primary" />
+                                  {msg.sources.length} {msg.sources.length === 1 ? "source" : "sources"}
+                                </span>
+                              </>
+                            ) : msg.evidence_sufficient === false || msg.grounding_source?.includes("Insufficient Evidence") ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
+                                <AlertCircle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                                <span>Insufficient Evidence in Uploaded Notes</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10">
+                                <Sparkles className="w-3 h-3 text-primary" />
+                                <span>General Technical Knowledge</span>
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyMessage(msg.id || idx, msg.content)}
+                            title="Copy response"
+                            className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                          >
+                            {copiedMsgId === (msg.id || idx) ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
                         </div>
                       )}
 
@@ -700,40 +802,57 @@ function CoachChat() {
                         <FormattedMessage content={msg.content} />
                       )}
 
-                      {/* RAG Source Citations */}
-                      {!isUser && msg.sources && msg.sources.length > 0 && (
-                        <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/5 space-y-1.5">
-                          <div className="text-[10px] font-semibold text-slate-500 dark:text-outline flex items-center justify-between">
-                            <span className="flex items-center gap-1">
-                              <FileText className="w-3 h-3 text-primary" />
-                              <span>Retrieved Sources ({msg.sources.length}) — Click to inspect excerpt:</span>
-                            </span>
+                      {/* RAG Source Citations (Collapsible Cards) */}
+                      {!isUser && msg.sources && msg.sources.length > 0 && (() => {
+                        const msgKey = msg.id || idx;
+                        const isCollapsed = Boolean(collapsedSources[msgKey]);
+                        return (
+                          <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/5 space-y-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCollapsedSources((prev) => ({ ...prev, [msgKey]: !prev[msgKey] }))
+                              }
+                              className="text-[11px] font-semibold text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <span>Sources ({msg.sources.length})</span>
+                              {isCollapsed ? (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            {!isCollapsed && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                {msg.sources.map((src, sIdx) => (
+                                  <button
+                                    key={sIdx}
+                                    type="button"
+                                    onClick={() => setSelectedCitation(src)}
+                                    className="p-2 rounded-xl bg-slate-50 hover:bg-indigo-50/70 dark:bg-white/[0.03] dark:hover:bg-primary/15 border border-slate-200/80 dark:border-white/10 hover:border-primary/40 flex items-center gap-2 transition-all cursor-pointer text-left group"
+                                  >
+                                    <div className="w-6 h-6 rounded-md bg-rose-500/15 text-rose-500 flex items-center justify-center flex-shrink-0">
+                                      <FileText className="w-3.5 h-3.5" />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 group-hover:text-primary truncate">
+                                        {src.filename}
+                                      </div>
+                                      <div className="text-[10px] text-slate-500 dark:text-outline truncate">
+                                        {src.page_number ? `Page ${src.page_number}` : "Excerpt"}
+                                        {src.section ? ` • ${src.section}` : ""}
+                                      </div>
+                                    </div>
+                                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary font-bold flex-shrink-0">
+                                      {Math.round(src.similarity_score * 100)}%
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {msg.sources.map((src, sIdx) => (
-                              <button
-                                key={sIdx}
-                                type="button"
-                                onClick={() => setSelectedCitation(src)}
-                                className="text-[10px] px-2.5 py-1 rounded-lg bg-indigo-50/80 hover:bg-indigo-100 dark:bg-primary/10 dark:hover:bg-primary/20 border border-primary/20 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-all cursor-pointer group text-left"
-                              >
-                                <span className="font-semibold text-primary group-hover:underline truncate max-w-[140px]">
-                                  {src.filename}
-                                </span>
-                                {src.section && (
-                                  <span className="text-[9px] text-slate-400 dark:text-outline truncate max-w-[90px]">
-                                    § {src.section}
-                                  </span>
-                                )}
-                                {src.page_number && <span className="text-slate-500 text-[9px]">p.{src.page_number}</span>}
-                                <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-primary/10 text-primary font-bold">
-                                  {Math.round(src.similarity_score * 100)}%
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {/* Agent Action Proposals (Confirmation Flow) */}
                       {!isUser && msg.proposed_actions && msg.proposed_actions.length > 0 && (
@@ -979,73 +1098,7 @@ function CoachChat() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] uppercase tracking-wider text-slate-400 dark:text-outline font-semibold">
-                    Scope:
-                  </span>
-                  {(["both", "documents", "general"] as const).map((sc) => (
-                    <button
-                      key={sc}
-                      type="button"
-                      onClick={() => setKnowledgeScope(sc)}
-                      disabled={sending}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all cursor-pointer ${
-                        knowledgeScope === sc
-                          ? "bg-indigo-600 text-white shadow-2xs"
-                          : "bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-white/10"
-                      }`}
-                    >
-                      {sc === "both" ? "📚 Docs + AI" : sc === "documents" ? "📄 Docs Only" : "🌐 AI Only"}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="h-3 w-px bg-slate-200 dark:bg-white/10 hidden sm:block" />
-
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] uppercase tracking-wider text-slate-400 dark:text-outline font-semibold">
-                    Mode:
-                  </span>
-                  {(["balanced", "step_by_step", "concise"] as const).map((pref) => (
-                    <button
-                      key={pref}
-                      type="button"
-                      onClick={() => setResponsePreference(pref)}
-                      disabled={sending}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all cursor-pointer ${
-                        responsePreference === pref
-                          ? "bg-primary text-white shadow-2xs"
-                          : "bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-white/10"
-                      }`}
-                    >
-                      {pref === "balanced" ? "Balanced" : pref === "step_by_step" ? "Step-by-Step" : "Concise"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {libraryDocs.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowLibraryPicker((v) => !v)}
-                    className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 cursor-pointer flex items-center gap-1"
-                  >
-                    <BookOpen className="w-3 h-3" />
-                    My PDFs ({libraryDocs.length})
-                  </button>
-                )}
-                {activeConversationId && (
-                  <span className="text-[10px] text-slate-400 dark:text-outline font-mono">
-                    Session #{activeConversationId}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+            <form onSubmit={handleSendMessage} className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-50 dark:bg-surface-container-low border border-slate-200 dark:border-white/15 focus-within:border-primary/60 transition-colors">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1065,7 +1118,7 @@ function CoachChat() {
                 disabled={sending}
                 title="Attach PDF study materials"
                 aria-label="Attach PDF"
-                className="h-11 w-11 rounded-xl bg-slate-100 dark:bg-surface-container-low border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-primary hover:border-primary/40 flex items-center justify-center transition-all disabled:opacity-50 cursor-pointer flex-shrink-0"
+                className="h-9 w-9 rounded-xl text-slate-500 dark:text-slate-300 hover:text-primary hover:bg-slate-200/60 dark:hover:bg-white/10 flex items-center justify-center transition-all disabled:opacity-50 cursor-pointer flex-shrink-0"
               >
                 <Paperclip className="w-4 h-4" />
               </button>
@@ -1073,19 +1126,195 @@ function CoachChat() {
                 type="text"
                 value={inputMsg}
                 onChange={(e) => setInputMsg(e.target.value)}
-                placeholder="Ask your coach anything (or drop a PDF here to chat with it)..."
+                placeholder="Ask your coach anything or drop a PDF here to chat with it..."
                 disabled={sending}
-                className="flex-1 h-11 px-4 rounded-xl bg-slate-50 dark:bg-surface-container-low border border-slate-200 dark:border-white/10 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-primary focus:bg-white dark:focus:bg-[#181c22] transition-all disabled:opacity-60"
+                className="flex-1 h-9 px-2 bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
               />
               <button
                 type="submit"
                 disabled={!inputMsg.trim() || sending || attachments.some((a) => a.status === "processing")}
-                className="h-11 px-4 rounded-xl bg-primary hover:bg-primary/95 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 cursor-pointer flex-shrink-0"
+                className="h-9 px-3.5 rounded-xl bg-primary hover:bg-primary/95 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 cursor-pointer flex-shrink-0"
               >
                 {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                 <span className="hidden sm:inline">Send</span>
               </button>
             </form>
+          </div>
+            </div>
+
+            {/* Right Column: Conversation Tools & Current Documents */}
+            <aside className="w-full lg:w-72 flex-shrink-0 flex flex-col gap-4 lg:overflow-y-auto">
+              {/* Conversation Tools */}
+              <div className="rounded-2xl bg-white dark:bg-[#181c22] border border-slate-200/80 dark:border-white/10 p-4 space-y-2.5 shadow-xs">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
+                  <Sparkles className="w-3.5 h-3.5 text-primary" />
+                  <span>Conversation Tools</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={sending}
+                  className="w-full p-3 rounded-xl bg-primary hover:bg-primary/95 text-white flex items-center gap-3 text-left shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <Upload className="w-4 h-4 flex-shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold">Upload Documents</div>
+                    <div className="text-[10px] text-white/80">PDF (max 15MB)</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => executeSendMessage("Summarize the key points from my attached document.")}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.07] border border-slate-200/80 dark:border-white/10 flex items-center gap-3 text-left transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <FileText className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">Summarize</div>
+                    <div className="text-[10px] text-slate-500 dark:text-outline">Get a concise summary</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => executeSendMessage("Explain the core concepts in my attached document step by step.")}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.07] border border-slate-200/80 dark:border-white/10 flex items-center gap-3 text-left transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <GraduationCap className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">Explain Concept</div>
+                    <div className="text-[10px] text-slate-500 dark:text-outline">Understand any topic deeply</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => executeSendMessage("Generate 5 practice and interview questions based on my attached document.")}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.07] border border-slate-200/80 dark:border-white/10 flex items-center gap-3 text-left transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <HelpCircle className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">Generate Questions</div>
+                    <div className="text-[10px] text-slate-500 dark:text-outline">Create MCQs, interview Qs, etc.</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={handleQuickGeneratePlan}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.07] border border-slate-200/80 dark:border-white/10 flex items-center gap-3 text-left transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <Calendar className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">Create Study Plan</div>
+                    <div className="text-[10px] text-slate-500 dark:text-outline">Personalized plan from your content</div>
+                  </div>
+                </button>
+              </div>
+
+              {/* Current Documents */}
+              <div className="rounded-2xl bg-white dark:bg-[#181c22] border border-slate-200/80 dark:border-white/10 p-4 space-y-2.5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                    Current Documents ({attachments.length > 0 ? attachments.length : libraryDocs.length})
+                  </span>
+                </div>
+
+                {attachments.length === 0 && libraryDocs.length === 0 ? (
+                  <p className="text-[11px] text-slate-400 dark:text-outline">
+                    No PDFs attached yet. Upload or drop a PDF to chat with it.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                    {attachments.map((doc) => (
+                      <div
+                        key={doc.localId}
+                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/10 flex items-center gap-2.5"
+                      >
+                        <div className="w-7 h-7 rounded-lg bg-rose-500/15 text-rose-500 flex items-center justify-center flex-shrink-0">
+                          <FileText className="w-3.5 h-3.5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                            {doc.filename}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-outline truncate">
+                            {formatFileSize(doc.fileSize)} •{" "}
+                            <span
+                              className={
+                                doc.status === "ready"
+                                  ? "text-emerald-500 font-medium"
+                                  : doc.status === "failed"
+                                  ? "text-rose-500 font-medium"
+                                  : "text-amber-500 font-medium"
+                              }
+                            >
+                              {doc.status === "ready"
+                                ? "Processed"
+                                : doc.status === "processing"
+                                ? "Processing..."
+                                : "Failed"}
+                            </span>
+                          </div>
+                        </div>
+                        {doc.status === "ready" && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAttachment(doc.localId)}
+                          title="Detach from chat"
+                          className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-white/10 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer flex-shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+
+                    {libraryDocs
+                      .filter((ld) => !attachments.some((a) => a.documentId === ld.id))
+                      .map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="p-2.5 rounded-xl bg-slate-50/60 dark:bg-white/[0.02] border border-slate-200/60 dark:border-white/5 flex items-center gap-2.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleToggleLibraryDoc(doc)}
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                            title="Click to attach to this chat"
+                          >
+                            <div className="w-7 h-7 rounded-lg bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
+                              <FileText className="w-3.5 h-3.5" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 group-hover:text-primary truncate">
+                                {doc.filename}
+                              </div>
+                              <div className="text-[10px] text-slate-400 dark:text-outline truncate">
+                                {formatFileSize(doc.file_size_bytes)} • Click to attach
+                              </div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSavedDoc(doc.id)}
+                            title="Delete PDF from knowledge base"
+                            className="p-1 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 cursor-pointer flex-shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </aside>
           </div>
         </main>
       </div>

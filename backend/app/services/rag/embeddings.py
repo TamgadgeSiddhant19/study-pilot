@@ -58,7 +58,7 @@ class EmbeddingProvider(ABC):
 class GoogleGeminiEmbeddingProvider(EmbeddingProvider):
     """
     Official Google Gemini embedding provider using LangChain's GoogleGenerativeAIEmbeddings.
-    Defaults to 'models/text-embedding-004' (768 dimensions).
+    Defaults to 'models/gemini-embedding-001' with output_dimensionality=768.
     """
 
     def __init__(
@@ -69,7 +69,7 @@ class GoogleGeminiEmbeddingProvider(EmbeddingProvider):
     ):
         raw_key = api_key if api_key is not None else settings.GEMINI_API_KEY
         self.api_key = raw_key.strip() if raw_key else ""
-        self.model = model or settings.EMBEDDING_MODEL or "models/text-embedding-004"
+        self.model = model or settings.EMBEDDING_MODEL or "models/gemini-embedding-001"
         self._dimension = dimension or settings.EMBEDDING_DIMENSION or 768
 
         self._client: Optional[GoogleGenerativeAIEmbeddings] = None
@@ -112,7 +112,7 @@ class GoogleGeminiEmbeddingProvider(EmbeddingProvider):
             try:
                 # Add 30s timeout guard per batch
                 batch_embeddings = await asyncio.wait_for(
-                    self._client.aembed_documents(batch),
+                    self._client.aembed_documents(batch, output_dimensionality=self._dimension),
                     timeout=30.0,
                 )
                 all_embeddings.extend(batch_embeddings)
@@ -137,7 +137,7 @@ class GoogleGeminiEmbeddingProvider(EmbeddingProvider):
 
         try:
             query_vector = await asyncio.wait_for(
-                self._client.aembed_query(text.strip()),
+                self._client.aembed_query(text.strip(), output_dimensionality=self._dimension),
                 timeout=15.0,
             )
             return query_vector

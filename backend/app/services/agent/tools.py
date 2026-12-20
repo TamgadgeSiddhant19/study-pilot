@@ -34,7 +34,7 @@ class FocusHistoryInput(BaseModel):
 
 class KnowledgeSearchInput(BaseModel):
     query: str = Field(min_length=2, max_length=500, description="Search query for user study notes")
-    top_k: int = Field(default=4, ge=1, le=8, description="Number of passages to retrieve")
+    top_k: int = Field(default=6, ge=1, le=12, description="Number of passages to retrieve")
     document_ids: Optional[List[int]] = Field(default=None, description="Optional document IDs to scope retrieval")
 
 
@@ -300,7 +300,7 @@ async def tool_search_user_knowledge(
             "page_number": c.page_number,
             "section": c.section,
             "similarity_score": round(c.similarity_score, 3),
-            "snippet": c.chunk_text[:350].strip(),
+            "snippet": c.chunk_text[:1500].strip(),
         })
 
     return {

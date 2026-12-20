@@ -45,7 +45,7 @@ class Settings(BaseSettings):
 
     # RAG & Embedding Configuration
     EMBEDDING_PROVIDER: str = "gemini"  # "gemini" | "mock"
-    EMBEDDING_MODEL: str = "models/text-embedding-004"
+    EMBEDDING_MODEL: str = "models/gemini-embedding-001"
     EMBEDDING_DIMENSION: int = 768
     DOCUMENT_STORAGE_DIR: str = "storage/documents"
     MAX_DOCUMENT_SIZE_BYTES: int = 15 * 1024 * 1024  # 15 MB

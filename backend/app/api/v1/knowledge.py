@@ -19,6 +19,12 @@ from app.schemas.knowledge import (
 )
 from app.services.rag.ingestion import DocumentIngestionService
 from app.services.rag.retrieval import RAGRetrievalService, extract_section_heading
+from app.services.rag.embeddings import (
+    EmbeddingConfigurationError,
+    EmbeddingQuotaError,
+    EmbeddingTimeoutError,
+    EmbeddingException,
+)
 from app.services.llm.rate_limiter import UserRateLimiter
 
 logger = logging.getLogger("studypilot.rag.api")
@@ -58,6 +64,22 @@ async def upload_document(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
+        )
+    except EmbeddingConfigurationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(e),
+        )
+    except EmbeddingQuotaError as e:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(e),
+        )
+    except (EmbeddingTimeoutError, EmbeddingException) as e:
+        logger.exception("Embedding generation failed for user %s", current_user.id)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Embedding service failed while indexing this document. Please try again.",
         )
     except Exception as e:
         logger.exception("Document ingestion failed for user %s", current_user.id)

@@ -350,7 +350,7 @@ async def plan_tools_node(state: CoachAgentState, config: Optional[RunnableConfi
     )
     if should_search_rag:
         retrieval_query = contextualize_retrieval_query(state["user_query"], history)
-        rag_params: Dict[str, Any] = {"query": retrieval_query, "top_k": 4}
+        rag_params: Dict[str, Any] = {"query": retrieval_query, "top_k": 8 if attached_doc_ids else 6}
         if attached_doc_ids:
             rag_params["document_ids"] = attached_doc_ids
         tools_to_run.append({"tool": "search_user_knowledge", "params": rag_params})
@@ -699,7 +699,7 @@ async def generate_response_node(state: CoachAgentState, config: Optional[Runnab
 
     if sources:
         rag_passages = []
-        for i, s in enumerate(sources[:4], 1):
+        for i, s in enumerate(sources[:8], 1):
             page_info = f" (Page {s['page_number']})" if s.get("page_number") else ""
             section_info = f" [Section: {s['section']}]" if s.get("section") else ""
             match_pct = int(s.get("similarity_score", 0) * 100)
