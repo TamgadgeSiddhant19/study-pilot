@@ -10,6 +10,7 @@ from app.api.deps import get_optional_current_user, get_current_user
 from app.models.user import User
 from app.models.roadmap import Roadmap, RoadmapTopic, UserTopicProgress
 from app.schemas.roadmap import RoadmapResponse, TopicResponse, TopicUpdate
+from app.services.roadmap_catalog import ensure_roadmap_catalog
 
 router = APIRouter(prefix="/roadmaps", tags=["Roadmaps"])
 
@@ -39,6 +40,8 @@ async def list_roadmaps(
     db: AsyncSession = Depends(get_db),
 ):
     """List roadmaps with milestone topic progress scoped strictly to the authenticated user."""
+    await ensure_roadmap_catalog(db)
+
     # 1. Fetch roadmaps with topics
     result = await db.execute(
         select(Roadmap).options(selectinload(Roadmap.topics)).order_by(Roadmap.id)
@@ -84,6 +87,7 @@ async def get_roadmap(
     db: AsyncSession = Depends(get_db),
 ):
     """Retrieve single roadmap by slug with personal progress for authenticated user."""
+    await ensure_roadmap_catalog(db)
     result = await db.execute(
         select(Roadmap)
         .where(Roadmap.slug == slug)
