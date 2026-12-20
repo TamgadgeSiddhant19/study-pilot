@@ -82,24 +82,6 @@ function CoachChat() {
   const [actionStates, setActionStates] = useState<Record<number, "pending" | "confirming" | "confirmed" | "rejected">>({});
   const [agentStatusIdx, setAgentStatusIdx] = useState(0);
 
-  const AGENT_STATUS_STEPS = [
-    "Analyzing your study progress...",
-    "Checking your roadmap & tasks...",
-    "Searching your uploaded notes...",
-    "Preparing your study plan...",
-  ];
-
-  useEffect(() => {
-    if (!sending) {
-      setAgentStatusIdx(0);
-      return;
-    }
-    const timer = setInterval(() => {
-      setAgentStatusIdx((prev) => (prev + 1) % AGENT_STATUS_STEPS.length);
-    }, 1200);
-    return () => clearInterval(timer);
-  }, [sending]);
-
   const handleConfirmProposal = async (proposalId: number) => {
     setActionStates((prev) => ({ ...prev, [proposalId]: "confirming" }));
     try {
@@ -138,11 +120,36 @@ function CoachChat() {
   };
 
   const [attachments, setAttachments] = useState<AttachedDoc[]>([]);
+
+  const AGENT_STATUS_STEPS = attachments.some((a) => a.status === "ready")
+    ? [
+        "Reading your attached PDF...",
+        "Retrieving relevant passages via vector search...",
+        "Cross-checking facts & citations...",
+        "Synthesizing a clear, grounded answer...",
+      ]
+    : [
+        "Understanding your question...",
+        "Checking your study context & progress...",
+        "Reasoning through the best approach...",
+        "Drafting a clear, structured response...",
+      ];
+
+  useEffect(() => {
+    if (!sending) {
+      setAgentStatusIdx(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setAgentStatusIdx((prev) => (prev + 1) % AGENT_STATUS_STEPS.length);
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [sending]);
   const [libraryDocs, setLibraryDocs] = useState<DocumentItem[]>([]);
   const [showLibraryPicker, setShowLibraryPicker] = useState(false);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<number | null>(null);
-  const [collapsedSources, setCollapsedSources] = useState<Record<number, boolean>>({});
+  const [expandedSources, setExpandedSources] = useState<Record<number, boolean>>({});
 
   const handleCopyMessage = async (msgId: number, text: string) => {
     try {
@@ -802,52 +809,78 @@ function CoachChat() {
                         <FormattedMessage content={msg.content} />
                       )}
 
-                      {/* RAG Source Citations (Collapsible Cards) */}
+                      {/* RAG Source Citations (ChatGPT-style Sources Pill + Expandable Cards) */}
                       {!isUser && msg.sources && msg.sources.length > 0 && (() => {
                         const msgKey = msg.id || idx;
-                        const isCollapsed = Boolean(collapsedSources[msgKey]);
+                        const isExpanded = Boolean(expandedSources[msgKey]);
+                        const uniqueDocs = Array.from(new Set(msg.sources.map((s) => s.filename)));
+                        const docSummary =
+                          uniqueDocs.length === 1
+                            ? uniqueDocs[0]
+                            : `${uniqueDocs[0]} +${uniqueDocs.length - 1} more`;
+
                         return (
                           <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/5 space-y-2">
                             <button
                               type="button"
                               onClick={() =>
-                                setCollapsedSources((prev) => ({ ...prev, [msgKey]: !prev[msgKey] }))
+                                setExpandedSources((prev) => ({ ...prev, [msgKey]: !prev[msgKey] }))
                               }
-                              className="text-[11px] font-semibold text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white flex items-center gap-1.5 cursor-pointer"
+                              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.11] border border-slate-200/80 dark:border-white/10 text-[11px] font-medium text-slate-700 dark:text-slate-200 transition-all cursor-pointer"
                             >
-                              <span>Sources ({msg.sources.length})</span>
-                              {isCollapsed ? (
-                                <ChevronDown className="w-3.5 h-3.5" />
+                              <span className="w-4 h-4 rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center flex-shrink-0">
+                                <FileText className="w-2.5 h-2.5" />
+                              </span>
+                              <span className="font-semibold">Sources</span>
+                              <span className="text-slate-400 dark:text-slate-500">•</span>
+                              <span className="truncate max-w-[180px] text-slate-600 dark:text-slate-300">
+                                {docSummary}
+                              </span>
+                              <span className="px-1.5 py-0.2 rounded-full bg-primary/15 text-primary text-[10px] font-semibold">
+                                {msg.sources.length}
+                              </span>
+                              {isExpanded ? (
+                                <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
                               ) : (
-                                <ChevronUp className="w-3.5 h-3.5" />
+                                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                               )}
                             </button>
-                            {!isCollapsed && (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                {msg.sources.map((src, sIdx) => (
-                                  <button
-                                    key={sIdx}
-                                    type="button"
-                                    onClick={() => setSelectedCitation(src)}
-                                    className="p-2 rounded-xl bg-slate-50 hover:bg-indigo-50/70 dark:bg-white/[0.03] dark:hover:bg-primary/15 border border-slate-200/80 dark:border-white/10 hover:border-primary/40 flex items-center gap-2 transition-all cursor-pointer text-left group"
-                                  >
-                                    <div className="w-6 h-6 rounded-md bg-rose-500/15 text-rose-500 flex items-center justify-center flex-shrink-0">
-                                      <FileText className="w-3.5 h-3.5" />
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                      <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 group-hover:text-primary truncate">
-                                        {src.filename}
+
+                            {isExpanded && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5 animate-in fade-in duration-150">
+                                {msg.sources.map((src, sIdx) => {
+                                  const cleanExcerpt = (src.snippet || "")
+                                    .replace(/\s+/g, " ")
+                                    .trim()
+                                    .slice(0, 72);
+                                  return (
+                                    <button
+                                      key={sIdx}
+                                      type="button"
+                                      onClick={() => setSelectedCitation(src)}
+                                      className="p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50/70 dark:bg-white/[0.03] dark:hover:bg-primary/15 border border-slate-200/80 dark:border-white/10 hover:border-primary/40 flex items-start gap-2.5 transition-all cursor-pointer text-left group"
+                                    >
+                                      <span className="w-5 h-5 rounded-md bg-primary/15 text-primary text-[10px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5">
+                                        {sIdx + 1}
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-1.5">
+                                          <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 group-hover:text-primary truncate">
+                                            {src.filename}
+                                          </span>
+                                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-white/10 text-slate-600 dark:text-slate-300 flex-shrink-0">
+                                            {src.page_number ? `p.${src.page_number}` : `${Math.round(src.similarity_score * 100)}%`}
+                                          </span>
+                                        </div>
+                                        {cleanExcerpt && (
+                                          <p className="text-[10px] text-slate-500 dark:text-outline line-clamp-1 mt-0.5">
+                                            {cleanExcerpt}...
+                                          </p>
+                                        )}
                                       </div>
-                                      <div className="text-[10px] text-slate-500 dark:text-outline truncate">
-                                        {src.page_number ? `Page ${src.page_number}` : "Excerpt"}
-                                        {src.section ? ` • ${src.section}` : ""}
-                                      </div>
-                                    </div>
-                                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary font-bold flex-shrink-0">
-                                      {Math.round(src.similarity_score * 100)}%
-                                    </span>
-                                  </button>
-                                ))}
+                                    </button>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
@@ -946,7 +979,7 @@ function CoachChat() {
                         </div>
                       )}
 
-                      {!isUser && msg.grounding_source && (
+                      {!isUser && msg.grounding_source && (!msg.sources || msg.sources.length === 0) && (
                         <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-white/5 flex items-center gap-1.5 text-[10px] text-slate-400 dark:text-outline font-medium">
                           <Sparkles className="w-3 h-3 text-primary flex-shrink-0" />
                           <span className="truncate">{msg.grounding_source}</span>
@@ -965,13 +998,41 @@ function CoachChat() {
             )}
 
             {sending && (
-              <div className="flex items-start gap-3">
-                <div className="w-7 h-7 rounded-lg bg-primary text-white flex items-center justify-center flex-shrink-0">
-                  <Bot className="w-4 h-4" />
+              <div className="flex items-start gap-3 animate-in fade-in duration-200">
+                <div className="relative w-7 h-7 rounded-lg bg-primary text-white flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm">
+                  <Bot className="w-4 h-4 animate-pulse" />
+                  <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-indigo-500" />
+                  </span>
                 </div>
-                <div className="bg-white dark:bg-[#181c22] border border-slate-200/80 dark:border-white/10 rounded-2xl p-3.5 text-xs text-slate-500 flex items-center gap-2">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
-                  <span>{AGENT_STATUS_STEPS[agentStatusIdx]}</span>
+                <div className="w-full max-w-[78%] rounded-2xl rounded-bl-xs bg-white dark:bg-[#181c22] border border-primary/25 dark:border-primary/30 p-4 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      <Sparkles className="w-3.5 h-3.5 text-primary animate-spin" style={{ animationDuration: "3s" }} />
+                      <span>{AGENT_STATUS_STEPS[agentStatusIdx]}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "0ms" }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "150ms" }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "300ms" }} />
+                    </div>
+                  </div>
+
+                  {/* Step progress bar */}
+                  <div className="w-full h-1 rounded-full bg-slate-100 dark:bg-white/5 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-primary via-indigo-400 to-primary transition-all duration-500 rounded-full"
+                      style={{ width: `${((agentStatusIdx + 1) / AGENT_STATUS_STEPS.length) * 100}%` }}
+                    />
+                  </div>
+
+                  {/* Subtle shimmer response preview */}
+                  <div className="space-y-1.5 pt-0.5">
+                    <div className="h-2 rounded-full bg-slate-100 dark:bg-white/[0.06] animate-pulse w-11/12" />
+                    <div className="h-2 rounded-full bg-slate-100 dark:bg-white/[0.06] animate-pulse w-4/5" />
+                    <div className="h-2 rounded-full bg-slate-100 dark:bg-white/[0.06] animate-pulse w-2/3" />
+                  </div>
                 </div>
               </div>
             )}

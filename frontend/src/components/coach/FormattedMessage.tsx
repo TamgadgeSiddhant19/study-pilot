@@ -73,10 +73,10 @@ export function FormattedMessage({ content }: { content: string }) {
                 return <div key={`sp-${lIdx}`} className="h-1" />;
               }
 
-              const headingMatch = line.match(/^#{1,3}\s+(.*)$/);
+              const headingMatch = line.match(/^#{1,6}\s+(.*)$/);
               if (headingMatch) {
                 return (
-                  <h4 key={`h-${lIdx}`} className="font-semibold text-slate-900 dark:text-white pt-1">
+                  <h4 key={`h-${lIdx}`} className="font-semibold text-sm text-slate-900 dark:text-white pt-1.5">
                     {renderInline(headingMatch[1])}
                   </h4>
                 );
