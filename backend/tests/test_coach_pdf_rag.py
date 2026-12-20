@@ -96,7 +96,8 @@ class MockPDFCoachLLM(LLMProvider):
 
 
 @pytest.fixture(autouse=True)
-def configure_test_providers():
+def configure_test_providers(monkeypatch):
+    monkeypatch.setattr(settings, "RAG_SIMILARITY_THRESHOLD", 0.88)
     set_embedding_provider_override(MockEmbeddingProvider())
     set_llm_provider_override(None)
     yield
@@ -117,7 +118,7 @@ def test_pdf_max_page_limit_enforced(monkeypatch):
         "Page 2: AVL rotations and height invariants.",
         "Page 3: Red-black tree coloring rules.",
     ])
-    with pytest.raises(ValueError, match="exceeds the maximum allowed"):
+    with pytest.raises(ValueError, match="exceeds maximum allowed page limit"):
         DocumentExtractor.extract_text("trees.pdf", "application/pdf", three_page_pdf)
 
 
@@ -231,8 +232,8 @@ async def test_coach_chat_rejects_other_users_document_ids(auth_client: AsyncCli
     # Create User B
     user_b = User(
         email="userb_pdf_test@example.com",
-        name="User B",
-        hashed_password=hash_password("SecurePass123!"),
+        full_name="User B",
+        password_hash=hash_password("SecurePass123!"),
         is_active=True,
     )
     db_session.add(user_b)

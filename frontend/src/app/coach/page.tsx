@@ -147,8 +147,8 @@ function CoachChat() {
       return;
     }
     try {
-      const docs = await getDocuments();
-      setLibraryDocs(docs.filter((d) => d.file_type === "pdf" && d.processing_status === "ready"));
+      const res = await getDocuments();
+      setLibraryDocs(res.documents.filter((d) => d.content_type === "application/pdf" || d.filename.toLowerCase().endsWith(".pdf")).filter((d) => d.processing_status === "ready"));
     } catch {
       setLibraryDocs([]);
     }
@@ -234,7 +234,7 @@ function CoachChat() {
                   ...item,
                   documentId: uploaded.id,
                   filename: uploaded.filename || file.name,
-                  fileSize: uploaded.file_size || file.size,
+                  fileSize: uploaded.file_size_bytes || file.size,
                   status: ready ? "ready" : "failed",
                   error: ready ? undefined : uploaded.error_message || "PDF processing failed.",
                 }
@@ -276,7 +276,7 @@ function CoachChat() {
           localId: `lib-${doc.id}`,
           documentId: doc.id,
           filename: doc.filename,
-          fileSize: doc.file_size,
+          fileSize: doc.file_size_bytes,
           status: "ready",
         },
       ];
@@ -971,7 +971,7 @@ function CoachChat() {
                       >
                         <FileText className="w-3 h-3 flex-shrink-0" />
                         <span className="truncate max-w-[160px]">{doc.filename}</span>
-                        <span className="opacity-75 text-[10px]">({formatFileSize(doc.file_size)})</span>
+                        <span className="opacity-75 text-[10px]">({formatFileSize(doc.file_size_bytes)})</span>
                       </button>
                     );
                   })}
