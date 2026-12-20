@@ -95,6 +95,7 @@ class RAGRetrievalService:
         top_k: Optional[int] = None,
         similarity_threshold: Optional[float] = None,
         embedding_provider: Optional[EmbeddingProvider] = None,
+        document_ids: Optional[List[int]] = None,
     ) -> List[RetrievedChunk]:
         """
         Embeds the query, retrieves top_k nearest chunks belonging exclusively to user_id,
@@ -129,9 +130,10 @@ class RAGRetrievalService:
                     DocumentChunk.user_id == user_id,
                     Document.processing_status == "ready",
                 )
-                .order_by(distance_col.asc())
-                .limit(limit_k * 2)
             )
+            if document_ids:
+                stmt = stmt.where(DocumentChunk.document_id.in_(document_ids))
+            stmt = stmt.order_by(distance_col.asc()).limit(limit_k * 2)
             rows = (await db.execute(stmt)).all()
             for chunk_row, doc_filename, dist in rows:
                 dist_val = float(dist) if dist is not None else 1.0
@@ -160,6 +162,8 @@ class RAGRetrievalService:
                     Document.processing_status == "ready",
                 )
             )
+            if document_ids:
+                stmt = stmt.where(DocumentChunk.document_id.in_(document_ids))
             rows = (await db.execute(stmt)).all()
 
             scored_chunks: List[Tuple[DocumentChunk, str, float]] = []

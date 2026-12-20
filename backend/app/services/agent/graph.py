@@ -335,8 +335,10 @@ async def plan_tools_node(state: CoachAgentState, config: Optional[RunnableConfi
     tools_to_run: List[Dict[str, Any]] = []
 
     # 1. Selective RAG knowledge search when documents are scoped (skip for pure task/focus/progress/confirm intents)
+    attached_doc_ids = state.get("document_ids") or None
     should_search_rag = (
-        intent == "DOCUMENT_QA"
+        (bool(attached_doc_ids) and scope != "general")
+        or intent == "DOCUMENT_QA"
         or scope == "documents"
         or (
             scope == "both"
@@ -348,7 +350,10 @@ async def plan_tools_node(state: CoachAgentState, config: Optional[RunnableConfi
     )
     if should_search_rag:
         retrieval_query = contextualize_retrieval_query(state["user_query"], history)
-        tools_to_run.append({"tool": "search_user_knowledge", "params": {"query": retrieval_query, "top_k": 4}})
+        rag_params: Dict[str, Any] = {"query": retrieval_query, "top_k": 4}
+        if attached_doc_ids:
+            rag_params["document_ids"] = attached_doc_ids
+        tools_to_run.append({"tool": "search_user_knowledge", "params": rag_params})
 
     # 2. LeetCode summary
     if intent in ("CODE_HELP", "REVISION_PLANNING", "STUDY_RECOMMENDATION", "PROGRESS_ANALYSIS", "WEEKLY_PLAN", "DAILY_PLAN") or any(

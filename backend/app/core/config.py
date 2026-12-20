@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     # AI / LLM Configuration
     LLM_PROVIDER: str = "gemini"  # "gemini" | "deterministic" | "openai"
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     OPENAI_API_KEY: str = ""
     LLM_TIMEOUT_SECONDS: int = 30
     LLM_MAX_OUTPUT_TOKENS: int = 2048
@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     EMBEDDING_DIMENSION: int = 768
     DOCUMENT_STORAGE_DIR: str = "storage/documents"
     MAX_DOCUMENT_SIZE_BYTES: int = 15 * 1024 * 1024  # 15 MB
+    MAX_PDF_PAGES: int = 150
     RAG_CHUNK_SIZE: int = 1000
     RAG_CHUNK_OVERLAP: int = 200
     RAG_DEFAULT_TOP_K: int = 4

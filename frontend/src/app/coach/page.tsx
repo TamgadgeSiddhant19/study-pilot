@@ -22,6 +22,8 @@ import {
   AlertCircle,
   ExternalLink,
   X,
+  Paperclip,
+  Upload,
 } from "lucide-react";
 import {
   getCoachConversations,
@@ -31,10 +33,13 @@ import {
   resetCoachContext,
   confirmActionProposal,
   rejectActionProposal,
+  getDocuments,
+  uploadDocument,
   CoachMessage,
   StructuredPlan,
   ActionProposal,
   RAGSource,
+  DocumentItem,
 } from "@/lib/api";
 import { FormattedMessage } from "@/components/coach/FormattedMessage";
 
@@ -112,15 +117,185 @@ function CoachChat() {
   };
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const initialPromptHandledRef = useRef<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  type AttachedDoc = {
+    localId: string;
+    documentId?: number;
+    filename: string;
+    fileSize: number;
+    status: "processing" | "ready" | "failed";
+    error?: string;
+  };
+
+  const [attachments, setAttachments] = useState<AttachedDoc[]>([]);
+  const [libraryDocs, setLibraryDocs] = useState<DocumentItem[]>([]);
+  const [showLibraryPicker, setShowLibraryPicker] = useState(false);
+  const [isDraggingPdf, setIsDraggingPdf] = useState(false);
+
+  const formatFileSize = (bytes: number) => {
+    if (!bytes || bytes <= 0) return "0 B";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const loadUserDocuments = async () => {
+    if (!user) {
+      setLibraryDocs([]);
+      return;
+    }
+    try {
+      const docs = await getDocuments();
+      setLibraryDocs(docs.filter((d) => d.file_type === "pdf" && d.processing_status === "ready"));
+    } catch {
+      setLibraryDocs([]);
+    }
+  };
+
+  const handlePdfFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    if (!user) {
+      setLastError({
+        message: "Please sign in to upload PDF study materials.",
+        failedPrompt: inputMsg.trim(),
+      });
+      return;
+    }
+
+    const MAX_CLIENT_BYTES = 15 * 1024 * 1024;
+    for (const file of files) {
+      const localId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const isPdfExt = file.name.toLowerCase().endsWith(".pdf");
+      const isPdfMime = !file.type || file.type === "application/pdf" || file.type === "application/octet-stream";
+
+      if (!isPdfExt || !isPdfMime) {
+        setAttachments((prev) => [
+          ...prev,
+          {
+            localId,
+            filename: file.name,
+            fileSize: file.size,
+            status: "failed",
+            error: "Only PDF (.pdf) files are supported.",
+          },
+        ]);
+        continue;
+      }
+
+      if (file.size === 0) {
+        setAttachments((prev) => [
+          ...prev,
+          {
+            localId,
+            filename: file.name,
+            fileSize: file.size,
+            status: "failed",
+            error: "The selected PDF file is empty.",
+          },
+        ]);
+        continue;
+      }
+
+      if (file.size > MAX_CLIENT_BYTES) {
+        setAttachments((prev) => [
+          ...prev,
+          {
+            localId,
+            filename: file.name,
+            fileSize: file.size,
+            status: "failed",
+            error: "PDF exceeds the 15 MB upload limit.",
+          },
+        ]);
+        continue;
+      }
+
+      setAttachments((prev) => [
+        ...prev,
+        {
+          localId,
+          filename: file.name,
+          fileSize: file.size,
+          status: "processing",
+        },
+      ]);
+
+      try {
+        const uploaded = await uploadDocument(file);
+        const ready = uploaded.processing_status === "ready";
+        setAttachments((prev) =>
+          prev.map((item) =>
+            item.localId === localId
+              ? {
+                  ...item,
+                  documentId: uploaded.id,
+                  filename: uploaded.filename || file.name,
+                  fileSize: uploaded.file_size || file.size,
+                  status: ready ? "ready" : "failed",
+                  error: ready ? undefined : uploaded.error_message || "PDF processing failed.",
+                }
+              : item
+          )
+        );
+        if (ready) {
+          loadUserDocuments();
+        }
+      } catch (err: any) {
+        setAttachments((prev) =>
+          prev.map((item) =>
+            item.localId === localId
+              ? {
+                  ...item,
+                  status: "failed",
+                  error: err?.message || "Failed to upload PDF.",
+                }
+              : item
+          )
+        );
+      }
+    }
+  };
+
+  const handleRemoveAttachment = (localId: string) => {
+    setAttachments((prev) => prev.filter((item) => item.localId !== localId));
+  };
+
+  const handleToggleLibraryDoc = (doc: DocumentItem) => {
+    setAttachments((prev) => {
+      const existing = prev.find((item) => item.documentId === doc.id);
+      if (existing) {
+        return prev.filter((item) => item.documentId !== doc.id);
+      }
+      return [
+        ...prev,
+        {
+          localId: `lib-${doc.id}`,
+          documentId: doc.id,
+          filename: doc.filename,
+          fileSize: doc.file_size,
+          status: "ready",
+        },
+      ];
+    });
+  };
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
   const loadConversations = async () => {
+    setLastError(null);
+    setSelectedCitation(null);
     if (!user) {
       setMessages([]);
       setActiveConversationId(undefined);
+      setGeneratedPlan(null);
+      setPlanApplied(false);
+      setActionStates({});
       setLoadingHistory(false);
       return;
     }
@@ -150,17 +325,29 @@ function CoachChat() {
   useEffect(() => {
     if (!authLoading) {
       loadConversations();
+      loadUserDocuments();
     }
   }, [user?.id, authLoading]);
 
   useEffect(() => {
     const handleAuthChange = () => {
+      initialPromptHandledRef.current = null;
+      setLastError(null);
+      setAttachments([]);
       loadConversations();
+      loadUserDocuments();
     };
     const handleLogout = () => {
+      initialPromptHandledRef.current = null;
+      setLastError(null);
       setMessages([]);
       setActiveConversationId(undefined);
       setGeneratedPlan(null);
+      setPlanApplied(false);
+      setActionStates({});
+      setAttachments([]);
+      setLibraryDocs([]);
+      setShowLibraryPicker(false);
     };
 
     window.addEventListener("studypilot-user-changed", handleAuthChange);
@@ -175,15 +362,31 @@ function CoachChat() {
     scrollToBottom();
   }, [messages]);
 
-  // Handle incoming query param prompt
+  // Handle incoming query param prompt only after auth & history settle for the signed-in user
   useEffect(() => {
-    if (initialPrompt && !sending && messages.length === 0) {
+    if (
+      initialPrompt &&
+      !authLoading &&
+      !loadingHistory &&
+      user &&
+      !sending &&
+      messages.length === 0 &&
+      initialPromptHandledRef.current !== `${user.id}:${initialPrompt}`
+    ) {
+      initialPromptHandledRef.current = `${user.id}:${initialPrompt}`;
       executeSendMessage(initialPrompt);
     }
-  }, [initialPrompt]);
+  }, [initialPrompt, authLoading, loadingHistory, user?.id, sending, messages.length]);
 
   const executeSendMessage = async (text: string) => {
     if (!text.trim() || sending) return;
+    if (!user) {
+      setLastError({
+        message: "Please sign in to chat with your personal AI Study Coach.",
+        failedPrompt: text.trim(),
+      });
+      return;
+    }
 
     setInputMsg("");
     setSending(true);
@@ -198,11 +401,16 @@ function CoachChat() {
     setMessages((prev) => [...prev, optimisticMsg]);
 
     try {
+      const readyDocIds = attachments
+        .filter((a) => a.status === "ready" && typeof a.documentId === "number")
+        .map((a) => a.documentId as number);
+
       const assistantMsg = await sendCoachMessage(
         text.trim(),
         activeConversationId,
         responsePreference,
-        knowledgeScope
+        knowledgeScope,
+        readyDocIds.length > 0 ? readyDocIds : undefined
       );
       if (assistantMsg.conversation_id) {
         setActiveConversationId(assistantMsg.conversation_id);
@@ -298,7 +506,38 @@ function CoachChat() {
       <div className="lg:pl-64 pl-0">
         <AppHeader />
 
-        <main className="pt-20 pb-8 px-4 sm:px-8 max-w-4xl mx-auto flex flex-col h-[calc(100vh-5rem)]">
+        <main
+          className="pt-20 pb-8 px-4 sm:px-8 max-w-4xl mx-auto flex flex-col h-[calc(100vh-5rem)] relative"
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!isDraggingPdf) setIsDraggingPdf(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.currentTarget === e.target) setIsDraggingPdf(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDraggingPdf(false);
+            if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+              handlePdfFiles(e.dataTransfer.files);
+            }
+          }}
+        >
+          {isDraggingPdf && (
+            <div className="absolute inset-4 z-30 rounded-2xl border-2 border-dashed border-primary bg-primary/10 backdrop-blur-xs flex flex-col items-center justify-center gap-2 pointer-events-none">
+              <Upload className="w-8 h-8 text-primary" />
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                Drop PDF study materials to attach
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-300">
+                Indexed securely into your personal RAG knowledge base
+              </p>
+            </div>
+          )}
           {/* Header Bar */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-white/10 flex-shrink-0">
             <div className="flex items-center gap-2.5">
@@ -651,8 +890,95 @@ function CoachChat() {
             </div>
           )}
 
-          {/* Bottom Bar: Style & Scope Selector + Input */}
+          {/* Bottom Bar: Style & Scope Selector + Attachments + Input */}
           <div className="pt-2 border-t border-slate-200/80 dark:border-white/10 flex-shrink-0">
+            {/* Attached PDFs Preview Strip */}
+            {attachments.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-2">
+                {attachments.map((doc) => (
+                  <div
+                    key={doc.localId}
+                    className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] max-w-full ${
+                      doc.status === "failed"
+                        ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300"
+                        : doc.status === "processing"
+                        ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300"
+                        : "bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/50 text-indigo-800 dark:text-indigo-200"
+                    }`}
+                    title={doc.error || doc.filename}
+                  >
+                    {doc.status === "processing" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" />
+                    ) : doc.status === "failed" ? (
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                    ) : (
+                      <FileText className="w-3.5 h-3.5 flex-shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate max-w-[180px] sm:max-w-[220px]">
+                        {doc.filename}
+                      </div>
+                      <div className="text-[10px] opacity-80 truncate max-w-[220px]">
+                        {formatFileSize(doc.fileSize)} •{" "}
+                        {doc.status === "processing"
+                          ? "Processing..."
+                          : doc.status === "ready"
+                          ? "Ready"
+                          : doc.error || "Failed"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAttachment(doc.localId)}
+                      className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer flex-shrink-0"
+                      aria-label={`Remove ${doc.filename}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Existing Knowledge Base PDF Picker */}
+            {showLibraryPicker && libraryDocs.length > 0 && (
+              <div className="mb-2 p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Your Uploaded PDFs (click to attach/detach)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLibraryPicker(false)}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                  {libraryDocs.map((doc) => {
+                    const isAttached = attachments.some((a) => a.documentId === doc.id);
+                    return (
+                      <button
+                        key={doc.id}
+                        type="button"
+                        onClick={() => handleToggleLibraryDoc(doc)}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          isAttached
+                            ? "bg-indigo-600 text-white border-indigo-600"
+                            : "bg-white dark:bg-surface-container-low text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:border-primary/50"
+                        }`}
+                      >
+                        <FileText className="w-3 h-3 flex-shrink-0" />
+                        <span className="truncate max-w-[160px]">{doc.filename}</span>
+                        <span className="opacity-75 text-[10px]">({formatFileSize(doc.file_size)})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1">
@@ -700,25 +1026,60 @@ function CoachChat() {
                 </div>
               </div>
 
-              {activeConversationId && (
-                <span className="text-[10px] text-slate-400 dark:text-outline font-mono">
-                  Session #{activeConversationId}
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {libraryDocs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLibraryPicker((v) => !v)}
+                    className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 cursor-pointer flex items-center gap-1"
+                  >
+                    <BookOpen className="w-3 h-3" />
+                    My PDFs ({libraryDocs.length})
+                  </button>
+                )}
+                {activeConversationId && (
+                  <span className="text-[10px] text-slate-400 dark:text-outline font-mono">
+                    Session #{activeConversationId}
+                  </span>
+                )}
+              </div>
             </div>
 
             <form onSubmit={handleSendMessage} className="flex items-center gap-2">
               <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files) {
+                    handlePdfFiles(e.target.files);
+                    e.target.value = "";
+                  }
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={sending}
+                title="Attach PDF study materials"
+                aria-label="Attach PDF"
+                className="h-11 w-11 rounded-xl bg-slate-100 dark:bg-surface-container-low border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-primary hover:border-primary/40 flex items-center justify-center transition-all disabled:opacity-50 cursor-pointer flex-shrink-0"
+              >
+                <Paperclip className="w-4 h-4" />
+              </button>
+              <input
                 type="text"
                 value={inputMsg}
                 onChange={(e) => setInputMsg(e.target.value)}
-                placeholder="Ask your coach anything (e.g. 'Explain RAG vs Fine-tuning')..."
+                placeholder="Ask your coach anything (or drop a PDF here to chat with it)..."
                 disabled={sending}
                 className="flex-1 h-11 px-4 rounded-xl bg-slate-50 dark:bg-surface-container-low border border-slate-200 dark:border-white/10 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-primary focus:bg-white dark:focus:bg-[#181c22] transition-all disabled:opacity-60"
               />
               <button
                 type="submit"
-                disabled={!inputMsg.trim() || sending}
+                disabled={!inputMsg.trim() || sending || attachments.some((a) => a.status === "processing")}
                 className="h-11 px-4 rounded-xl bg-primary hover:bg-primary/95 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 cursor-pointer flex-shrink-0"
               >
                 {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}

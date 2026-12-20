@@ -302,6 +302,7 @@ class StudyCoachAgent:
         provider: Optional[LLMProvider] = None,
         response_preference: Optional[str] = "balanced",
         knowledge_scope: Optional[str] = "both",
+        document_ids: Optional[List[int]] = None,
     ) -> CoachMessage:
         """
         Processes a coaching turn using a controlled LangGraph workflow.
@@ -336,6 +337,7 @@ class StudyCoachAgent:
             "conversation_id": conversation.id,
             "response_preference": response_preference or "balanced",
             "knowledge_scope": knowledge_scope or "both",
+            "document_ids": document_ids,
             "iteration_count": 0,
             "max_iterations": 3,
             "tool_results": {},

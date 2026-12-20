@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.models.coach import CoachConversation, CoachMessage, CoachActionProposal
+from app.models.document import Document
 from app.models.task import Task
 from app.schemas.coach import (
     CoachPromptRequest,
@@ -60,7 +61,10 @@ async def get_conversations(
     """Retrieve coaching conversation history strictly belonging to the authenticated user."""
     result = await db.execute(
         select(CoachConversation)
-        .where(CoachConversation.user_id == current_user.id)
+        .where(
+            CoachConversation.user_id == current_user.id,
+            ~CoachConversation.track.like("codelab_%"),
+        )
         .options(selectinload(CoachConversation.messages))
         .order_by(CoachConversation.id.desc())
     )
@@ -112,7 +116,10 @@ async def chat_with_coach(
     else:
         result = await db.execute(
             select(CoachConversation)
-            .where(CoachConversation.user_id == current_user.id)
+            .where(
+                CoachConversation.user_id == current_user.id,
+                ~CoachConversation.track.like("codelab_%"),
+            )
             .order_by(CoachConversation.id.desc())
             .limit(1)
         )
@@ -127,12 +134,69 @@ async def chat_with_coach(
             await db.commit()
             await db.refresh(conv)
 
+    # 2b. Resolve and validate user-scoped document_ids (if provided or inherited from conversation)
+    validated_doc_ids: Optional[List[int]] = None
+    if req.document_ids is not None:
+        unique_doc_ids = list(dict.fromkeys(req.document_ids))
+        if unique_doc_ids:
+            doc_rows = await db.execute(
+                select(Document.id).where(
+                    Document.id.in_(unique_doc_ids),
+                    Document.user_id == current_user.id,
+                )
+            )
+            owned_ids = set(doc_rows.scalars().all())
+            missing_ids = [did for did in unique_doc_ids if did not in owned_ids]
+            if missing_ids:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="One or more attached documents were not found.",
+                )
+            validated_doc_ids = unique_doc_ids
+        else:
+            validated_doc_ids = []
+    else:
+        # Inherit previously attached document_ids in this conversation for follow-up turns
+        prev_msgs = await db.execute(
+            select(CoachMessage.structured_plan)
+            .where(
+                CoachMessage.conversation_id == conv.id,
+                CoachMessage.role == "user",
+                CoachMessage.structured_plan.isnot(None),
+            )
+            .order_by(CoachMessage.id.desc())
+            .limit(1)
+        )
+        last_meta_raw = prev_msgs.scalar_one_or_none()
+        if last_meta_raw:
+            try:
+                last_meta = json.loads(last_meta_raw)
+                inherited_ids = last_meta.get("attached_document_ids")
+                if isinstance(inherited_ids, list) and inherited_ids:
+                    doc_rows = await db.execute(
+                        select(Document.id).where(
+                            Document.id.in_(inherited_ids),
+                            Document.user_id == current_user.id,
+                            Document.processing_status == "ready",
+                        )
+                    )
+                    existing_ids = list(doc_rows.scalars().all())
+                    if existing_ids:
+                        validated_doc_ids = existing_ids
+            except (TypeError, ValueError):
+                pass
+
+    user_meta_json: Optional[str] = None
+    if req.document_ids is not None:
+        user_meta_json = json.dumps({"attached_document_ids": validated_doc_ids or []})
+
     # 3. Record User Message
     user_msg = CoachMessage(
         conversation_id=conv.id,
         role="user",
         content=req.message,
         tags=None,
+        structured_plan=user_meta_json,
     )
     db.add(user_msg)
     await db.commit()
@@ -146,6 +210,7 @@ async def chat_with_coach(
             user=current_user,
             response_preference=req.response_preference,
             knowledge_scope=req.knowledge_scope,
+            document_ids=validated_doc_ids if validated_doc_ids else None,
         )
     except LLMConfigurationError as err:
         raise HTTPException(

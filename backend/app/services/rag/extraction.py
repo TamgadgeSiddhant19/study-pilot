@@ -4,6 +4,8 @@ from typing import List, Tuple
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from app.core.config import settings
+
 
 class DocumentExtractor:
     """
@@ -35,6 +37,10 @@ class DocumentExtractor:
             )
 
         if matched_ext == ".pdf":
+            if content_type and content_type.lower() not in ("application/pdf", "application/octet-stream", "binary/octet-stream"):
+                raise ValueError(
+                    f"Invalid MIME type '{content_type}' for PDF upload. Expected application/pdf."
+                )
             # Verify PDF magic header
             if not content.startswith(b"%PDF-"):
                 raise ValueError("Invalid PDF file: Missing standard %PDF magic header.")
@@ -73,6 +79,10 @@ class DocumentExtractor:
         num_pages = len(reader.pages)
         if num_pages == 0:
             raise ValueError("PDF document has 0 pages.")
+        if num_pages > settings.MAX_PDF_PAGES:
+            raise ValueError(
+                f"PDF exceeds maximum allowed page limit ({num_pages} > {settings.MAX_PDF_PAGES} pages)."
+            )
 
         page_data: List[Tuple[int, str]] = []
         total_text_chars = 0

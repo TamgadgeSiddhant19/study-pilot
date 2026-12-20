@@ -16,6 +16,7 @@ class CoachAgentState(TypedDict, total=False):
     conversation_id: Optional[int]
     response_preference: str
     knowledge_scope: str
+    document_ids: Optional[List[int]]
     intent: str
     context_data: Dict[str, Any]
     planned_tools: List[Dict[str, Any]]

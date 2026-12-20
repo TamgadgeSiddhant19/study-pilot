@@ -39,6 +39,7 @@ class CoachPromptRequest(BaseModel):
     response_preference: Optional[str] = Field(default="balanced", description="Style preference: 'balanced', 'concise', or 'step_by_step'")
     knowledge_scope: Optional[str] = Field(default="both", description="Scope: 'both' (materials + AI), 'documents' (materials only), 'general' (AI only)")
     track: str = Field(default="AI Systems Engineer", max_length=100)
+    document_ids: Optional[List[int]] = Field(default=None, max_length=20, description="Optional list of attached user document IDs to scope RAG retrieval")
 
 
 class CoachHealthResponse(BaseModel):

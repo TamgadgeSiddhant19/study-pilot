@@ -601,11 +601,18 @@ export const sendCoachMessage = (
   message: string,
   conversation_id?: number,
   response_preference?: "balanced" | "concise" | "step_by_step",
-  knowledge_scope?: "both" | "documents" | "general"
+  knowledge_scope?: "both" | "documents" | "general",
+  document_ids?: number[]
 ) =>
   fetchJSON<CoachMessage>("/coach/chat", {
     method: "POST",
-    body: JSON.stringify({ message, conversation_id, response_preference, knowledge_scope }),
+    body: JSON.stringify({
+      message,
+      conversation_id,
+      response_preference,
+      knowledge_scope,
+      ...(document_ids !== undefined ? { document_ids } : {}),
+    }),
   });
 
 export const getPendingActionProposals = () =>

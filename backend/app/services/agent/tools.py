@@ -35,6 +35,7 @@ class FocusHistoryInput(BaseModel):
 class KnowledgeSearchInput(BaseModel):
     query: str = Field(min_length=2, max_length=500, description="Search query for user study notes")
     top_k: int = Field(default=4, ge=1, le=8, description="Number of passages to retrieve")
+    document_ids: Optional[List[int]] = Field(default=None, description="Optional document IDs to scope retrieval")
 
 
 class TaskProposalItem(BaseModel):
@@ -287,6 +288,7 @@ async def tool_search_user_knowledge(
         user_id=user_id,
         db=db,
         top_k=input_data.top_k,
+        document_ids=input_data.document_ids,
     )
 
     results = []

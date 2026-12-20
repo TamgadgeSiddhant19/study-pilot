@@ -36,6 +36,17 @@ class DocumentIngestionService:
         # 1. Validate file format and magic bytes before saving
         DocumentExtractor.validate_file_type(filename, content_type, file_bytes)
 
+        # 1b. Deduplicate identical document uploads for the same user
+        content_hash = DocumentStorageManager.compute_sha256(file_bytes)
+        dup_stmt = select(Document).where(
+            Document.user_id == user_id,
+            Document.content_hash == content_hash,
+            Document.processing_status == "ready",
+        ).limit(1)
+        existing_doc = (await db.execute(dup_stmt)).scalar_one_or_none()
+        if existing_doc:
+            return existing_doc
+
         # 2. Save file to private user storage
         storage_path, content_hash = DocumentStorageManager.save_file(
             user_id=user_id,
