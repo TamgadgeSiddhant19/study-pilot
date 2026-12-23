@@ -18,9 +18,10 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-def upgrade() -> None:
-    op.execute(
-        """
+
+def upgrade():
+    # Create the coding activity events table
+    op.execute("""
         CREATE TABLE IF NOT EXISTS coding_activity_events (
             id SERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -37,17 +38,50 @@ def upgrade() -> None:
             submission_hash VARCHAR(64) NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
-        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_user_id ON coding_activity_events (user_id);
-        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_problem_number ON coding_activity_events (problem_number);
-        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_topic ON coding_activity_events (topic);
-        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_event_type ON coding_activity_events (event_type);
-        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_submission_hash ON coding_activity_events (submission_hash);
-        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_created_at ON coding_activity_events (created_at);
-        CREATE INDEX IF NOT EXISTS ix_coding_activity_user_created ON coding_activity_events (user_id, created_at);
-        CREATE INDEX IF NOT EXISTS ix_coding_activity_user_problem ON coding_activity_events (user_id, problem_number);
-        """
-    )
+    """)
+
+    # Create indexes separately
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_user_id
+        ON coding_activity_events (user_id);
+    """)
+
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_problem_number
+        ON coding_activity_events (problem_number);
+    """)
+
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_topic
+        ON coding_activity_events (topic);
+    """)
+
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_event_type
+        ON coding_activity_events (event_type);
+    """)
+
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_submission_hash
+        ON coding_activity_events (submission_hash);
+    """)
+
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_coding_activity_events_created_at
+        ON coding_activity_events (created_at);
+    """)
+
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_coding_activity_user_created
+        ON coding_activity_events (user_id, created_at);
+    """)
+
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_coding_activity_user_problem
+        ON coding_activity_events (user_id, problem_number);
+    """)
 
 
-def downgrade() -> None:
+def downgrade():
     op.execute("DROP TABLE IF EXISTS coding_activity_events;")
+
