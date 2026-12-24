@@ -378,11 +378,18 @@ ROADMAP_CATALOG: List[Dict[str, Any]] = [
 ]
 
 
-async def ensure_roadmap_catalog(db: AsyncSession) -> None:
+_synced_bind_ids: set[int] = set()
+
+
+async def ensure_roadmap_catalog(db: AsyncSession, force: bool = False) -> None:
     """
     Idempotently seeds or enriches the standard domain-wise & topic-wise roadmaps
     without deleting or overwriting any existing user progress or task links.
     """
+    bind = db.get_bind() if hasattr(db, "get_bind") else getattr(db, "bind", None)
+    bind_key = id(bind) if bind is not None else 0
+    if not force and bind_key in _synced_bind_ids:
+        return
     existing_rms = (await db.execute(select(Roadmap))).scalars().all()
     rm_by_slug = {rm.slug: rm for rm in existing_rms}
     changed = False
@@ -443,3 +450,5 @@ async def ensure_roadmap_catalog(db: AsyncSession) -> None:
 
     if changed:
         await db.commit()
+    if bind_key:
+        _synced_bind_ids.add(bind_key)

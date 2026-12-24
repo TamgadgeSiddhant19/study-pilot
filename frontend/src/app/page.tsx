@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useAuth } from "@/context/AuthContext";
@@ -44,6 +44,7 @@ export default function HomePage() {
   const [streakData, setStreakData] = useState<StreakData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const skipNextSyncRef = useRef(false);
 
   // Greeting & Date state (set on client to avoid prerender hydration mismatch)
   const [greeting, setGreeting] = useState("Welcome");
@@ -121,6 +122,10 @@ export default function HomePage() {
     loadData();
 
     const handleDataChanged = () => {
+      if (skipNextSyncRef.current) {
+        skipNextSyncRef.current = false;
+        return;
+      }
       loadData();
     };
     window.addEventListener("task-created", handleDataChanged);
@@ -145,6 +150,7 @@ export default function HomePage() {
     );
 
     try {
+      skipNextSyncRef.current = true;
       await updateTask(task.id, {
         completed: newCompleted,
         status: newStatus,
@@ -153,6 +159,7 @@ export default function HomePage() {
       const updatedOverview = await getOverviewAnalytics().catch(() => null);
       if (updatedOverview) setOverview(updatedOverview);
     } catch (err) {
+      skipNextSyncRef.current = false;
       console.error("Failed to update task:", err);
       loadData();
     }

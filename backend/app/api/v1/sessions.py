@@ -2,7 +2,7 @@ from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, case
 
 from app.core.database import get_db
 from app.api.deps import get_current_user
@@ -71,38 +71,30 @@ async def get_focus_stats(
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = today_start - timedelta(days=now.weekday())
 
-    # Today's focus minutes for this user (only completed focus sessions, excluding breaks)
-    today_mins = await db.scalar(
-        select(func.coalesce(func.sum(StudySession.duration_minutes), 0))
-        .where(
-            StudySession.user_id == current_user.id,
-            StudySession.created_at >= today_start,
-            StudySession.completed == True,
-            StudySession.session_type.notin_(["short_break", "long_break"]),
+    # Single aggregated query for today's minutes, today's count, and weekly minutes
+    stats_row = (
+        await db.execute(
+            select(
+                func.coalesce(
+                    func.sum(case((StudySession.created_at >= today_start, StudySession.duration_minutes), else_=0)),
+                    0,
+                ).label("today_mins"),
+                func.coalesce(
+                    func.sum(case((StudySession.created_at >= today_start, 1), else_=0)),
+                    0,
+                ).label("today_count"),
+                func.coalesce(func.sum(StudySession.duration_minutes), 0).label("week_mins"),
+            ).where(
+                StudySession.user_id == current_user.id,
+                StudySession.created_at >= week_start,
+                StudySession.completed == True,
+                StudySession.session_type.notin_(["short_break", "long_break"]),
+            )
         )
-    ) or 0
-
-    # Today's session count for this user
-    today_count = await db.scalar(
-        select(func.count(StudySession.id))
-        .where(
-            StudySession.user_id == current_user.id,
-            StudySession.created_at >= today_start,
-            StudySession.completed == True,
-            StudySession.session_type.notin_(["short_break", "long_break"]),
-        )
-    ) or 0
-
-    # Weekly focus minutes for this user
-    week_mins = await db.scalar(
-        select(func.coalesce(func.sum(StudySession.duration_minutes), 0))
-        .where(
-            StudySession.user_id == current_user.id,
-            StudySession.created_at >= week_start,
-            StudySession.completed == True,
-            StudySession.session_type.notin_(["short_break", "long_break"]),
-        )
-    ) or 0
+    ).one()
+    today_mins = int(stats_row.today_mins or 0)
+    today_count = int(stats_row.today_count or 0)
+    week_mins = int(stats_row.week_mins or 0)
 
     # Calculate active streak days from user's sessions in the last 30 days
     past_month = today_start - timedelta(days=30)

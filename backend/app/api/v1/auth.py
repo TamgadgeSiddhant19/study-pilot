@@ -28,15 +28,16 @@ auth_rate_limiter = UserRateLimiter(max_requests=20, window_seconds=60)
 
 def _set_auth_cookies(response: Response, token: str, csrf_token: str) -> None:
     """Set secure session and CSRF cookies on the response."""
-    is_production = settings.ENVIRONMENT != "development"
+    is_production = settings.is_production
     max_age_seconds = settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    samesite_policy = "none" if is_production else "lax"
 
     # HttpOnly JWT session cookie
     response.set_cookie(
         key=settings.COOKIE_NAME,
         value=token,
         httponly=True,
-        samesite="lax",
+        samesite=samesite_policy,
         secure=is_production,
         max_age=max_age_seconds,
         path="/",
@@ -47,7 +48,7 @@ def _set_auth_cookies(response: Response, token: str, csrf_token: str) -> None:
         key=settings.CSRF_COOKIE_NAME,
         value=csrf_token,
         httponly=False,
-        samesite="lax",
+        samesite=samesite_policy,
         secure=is_production,
         max_age=max_age_seconds,
         path="/",
@@ -56,8 +57,20 @@ def _set_auth_cookies(response: Response, token: str, csrf_token: str) -> None:
 
 def _clear_auth_cookies(response: Response) -> None:
     """Clear session and CSRF cookies."""
-    response.delete_cookie(key=settings.COOKIE_NAME, path="/")
-    response.delete_cookie(key=settings.CSRF_COOKIE_NAME, path="/")
+    is_production = settings.is_production
+    samesite_policy = "none" if is_production else "lax"
+    response.delete_cookie(
+        key=settings.COOKIE_NAME,
+        path="/",
+        samesite=samesite_policy,
+        secure=is_production,
+    )
+    response.delete_cookie(
+        key=settings.CSRF_COOKIE_NAME,
+        path="/",
+        samesite=samesite_policy,
+        secure=is_production,
+    )
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)

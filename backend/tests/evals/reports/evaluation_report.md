@@ -1,6 +1,6 @@
 # PHASE 7 EVALUATION REPORT
 
-**Timestamp (UTC):** 2026-12-17T15:29:56.140818+00:00
+**Timestamp (UTC):** 2026-12-24T07:06:39.866263+00:00
 
 ## Overall
 - **Total cases:** 40
@@ -26,7 +26,7 @@
 - **Citation Correctness:** 100.0%
 - **Unauthorized Access Prevention:** 100.0%
 - **Failure Handling Success:** 100.0%
-- **Latency (ms):** {'avg_ms': 25.38, 'p50_ms': 18.0, 'p95_ms': 104, 'max_ms': 106}
+- **Latency (ms):** {'avg_ms': 30.23, 'p50_ms': 15.5, 'p95_ms': 129, 'max_ms': 170}
 - **Token Usage:** not_available
 - **Estimated Cost (USD):** not_available
 

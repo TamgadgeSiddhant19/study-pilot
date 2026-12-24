@@ -2,7 +2,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, case
 
 from app.core.database import get_db
 from app.api.deps import get_optional_current_user, get_current_user
@@ -159,13 +159,17 @@ async def get_overview_dashboard(
         ) or 0
         flight_hours = round(user_sessions_mins / 60.0, 1)
 
-        # 3. Tasks / Milestones strictly for this user
-        tasks_total = await db.scalar(
-            select(func.count(Task.id)).where(Task.user_id == user_id)
-        ) or 0
-        tasks_done = await db.scalar(
-            select(func.count(Task.id)).where(Task.user_id == user_id, Task.completed == True)
-        ) or 0
+        # 3. Tasks / Milestones strictly for this user (single aggregated query)
+        task_agg = (
+            await db.execute(
+                select(
+                    func.count(Task.id).label("total"),
+                    func.coalesce(func.sum(case((Task.completed == True, 1), else_=0)), 0).label("done"),
+                ).where(Task.user_id == user_id)
+            )
+        ).one()
+        tasks_total = int(task_agg.total or 0)
+        tasks_done = int(task_agg.done or 0)
 
         # Query past 60 days sessions for accurate streak
         sixty_days_ago = now - timedelta(days=60)
@@ -188,22 +192,23 @@ async def get_overview_dashboard(
 
         streak_days = _calculate_user_streak(real_sessions, today)
 
-        # 5. User-specific LeetCode problems
-        total_lc = await db.scalar(
-            select(func.count(LeetCodeProblem.id)).where(LeetCodeProblem.user_id == user_id)
-        ) or 0
-        easy_lc = await db.scalar(
-            select(func.count(LeetCodeProblem.id)).where(LeetCodeProblem.user_id == user_id, LeetCodeProblem.difficulty == "Easy")
-        ) or 0
-        med_lc = await db.scalar(
-            select(func.count(LeetCodeProblem.id)).where(LeetCodeProblem.user_id == user_id, LeetCodeProblem.difficulty == "Medium")
-        ) or 0
-        hard_lc = await db.scalar(
-            select(func.count(LeetCodeProblem.id)).where(LeetCodeProblem.user_id == user_id, LeetCodeProblem.difficulty == "Hard")
-        ) or 0
-        due_srs = await db.scalar(
-            select(func.count(LeetCodeProblem.id)).where(LeetCodeProblem.user_id == user_id, LeetCodeProblem.next_review_at <= now)
-        ) or 0
+        # 5. User-specific LeetCode problems (single aggregated query)
+        lc_agg = (
+            await db.execute(
+                select(
+                    func.count(LeetCodeProblem.id).label("total"),
+                    func.coalesce(func.sum(case((LeetCodeProblem.difficulty == "Easy", 1), else_=0)), 0).label("easy"),
+                    func.coalesce(func.sum(case((LeetCodeProblem.difficulty == "Medium", 1), else_=0)), 0).label("medium"),
+                    func.coalesce(func.sum(case((LeetCodeProblem.difficulty == "Hard", 1), else_=0)), 0).label("hard"),
+                    func.coalesce(func.sum(case((LeetCodeProblem.next_review_at <= now, 1), else_=0)), 0).label("due_srs"),
+                ).where(LeetCodeProblem.user_id == user_id)
+            )
+        ).one()
+        total_lc = int(lc_agg.total or 0)
+        easy_lc = int(lc_agg.easy or 0)
+        med_lc = int(lc_agg.medium or 0)
+        hard_lc = int(lc_agg.hard or 0)
+        due_srs = int(lc_agg.due_srs or 0)
     else:
         flight_hours = 0.0
         tasks_total = 0

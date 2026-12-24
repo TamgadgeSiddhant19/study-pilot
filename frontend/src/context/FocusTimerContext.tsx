@@ -100,6 +100,7 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
   const [isPopoverOpen, setIsPopoverOpen] = useState<boolean>(false);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const completingEndTsRef = useRef<number | null>(null);
 
   // 1. Restore from localStorage on initial client mount
   useEffect(() => {
@@ -108,6 +109,10 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
       const saved = localStorage.getItem(TIMER_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
+        if (parsed.userId && user?.id && parsed.userId !== user.id) {
+          localStorage.removeItem(TIMER_STORAGE_KEY);
+          return;
+        }
         if (parsed.settings) setSettings(parsed.settings);
         if (parsed.sessionType) setSessionType(parsed.sessionType);
         if (parsed.cycleCount) setCycleCount(parsed.cycleCount);
@@ -287,6 +292,8 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
       setRemainingSeconds(diff);
       if (diff <= 0) {
         if (timerRef.current) clearInterval(timerRef.current);
+        if (completingEndTsRef.current === endTimestamp) return;
+        completingEndTsRef.current = endTimestamp;
         handleSessionComplete();
       }
     };
