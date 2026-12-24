@@ -10,6 +10,7 @@ from app.models.user import User
 from app.models.session import StudySession
 from app.models.task import Task
 from app.schemas.session import SessionCreate, SessionResponse, FocusStatsResponse
+from app.api.v1.analytics import get_user_active_study_days, _calculate_user_streak
 
 router = APIRouter(prefix="/sessions", tags=["Focus Sessions"])
 
@@ -96,34 +97,9 @@ async def get_focus_stats(
     today_count = int(stats_row.today_count or 0)
     week_mins = int(stats_row.week_mins or 0)
 
-    # Calculate active streak days from user's sessions in the last 30 days
-    past_month = today_start - timedelta(days=30)
-    distinct_dates_res = await db.execute(
-        select(func.date(StudySession.created_at))
-        .where(
-            StudySession.user_id == current_user.id,
-            StudySession.created_at >= past_month,
-            StudySession.completed == True,
-            StudySession.session_type.notin_(["short_break", "long_break"]),
-        )
-        .distinct()
-    )
-    active_dates = {r[0] for r in distinct_dates_res.fetchall()}
-    today_date = today_start.date()
-
-    streak = 0
-    check_date = today_date
-    if check_date in active_dates:
-        streak += 1
-        check_date -= timedelta(days=1)
-        while check_date in active_dates:
-            streak += 1
-            check_date -= timedelta(days=1)
-    elif (check_date - timedelta(days=1)) in active_dates:
-        check_date -= timedelta(days=1)
-        while check_date in active_dates:
-            streak += 1
-            check_date -= timedelta(days=1)
+    # Calculate active streak days from user's sessions + all-tasks-completed days
+    active_days_map = await get_user_active_study_days(db, current_user.id, now, days_back=60)
+    streak = _calculate_user_streak(active_days_map, today_start.date())
 
     return FocusStatsResponse(
         total_minutes_today=int(today_mins),

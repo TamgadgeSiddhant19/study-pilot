@@ -121,3 +121,63 @@ async def test_session_isolation(
     sessions_b = list_b.json()
     for s in sessions_b:
         assert s["subject"] != "User A Private Study"
+
+
+@pytest.mark.asyncio
+async def test_all_tasks_completed_counts_toward_streak_and_calendar(client: AsyncClient):
+    """Completing all study tasks should mark today active in the streak calendar and increment streak."""
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "streak_task_user@example.com",
+            "password": "Password123!",
+            "full_name": "Streak User",
+            "account_type": "student",
+        },
+    )
+    assert reg.status_code == 201
+    token = reg.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    t1 = await client.post(
+        "/api/v1/tasks",
+        json={"title": "Review Graph BFS", "subject": "DSA", "estimated_minutes": 45},
+        headers=headers,
+    )
+    t2 = await client.post(
+        "/api/v1/tasks",
+        json={"title": "Practice Binary Search", "subject": "DSA", "estimated_minutes": 30},
+        headers=headers,
+    )
+    assert t1.status_code == 201 and t2.status_code == 201
+    t1_id, t2_id = t1.json()["id"], t2.json()["id"]
+
+    # Completing only 1 of 2 tasks should NOT activate the all-tasks streak
+    p1 = await client.patch(f"/api/v1/tasks/{t1_id}", json={"completed": True}, headers=headers)
+    assert p1.status_code == 200
+
+    streak_partial = await client.get("/api/v1/analytics/streak", headers=headers)
+    assert streak_partial.status_code == 200
+    assert streak_partial.json()["current_streak"] == 0
+
+    # Completing the remaining task activates today's streak & calendar entry
+    p2 = await client.patch(f"/api/v1/tasks/{t2_id}", json={"completed": True}, headers=headers)
+    assert p2.status_code == 200
+
+    streak_full = await client.get("/api/v1/analytics/streak", headers=headers)
+    assert streak_full.status_code == 200
+    s_data = streak_full.json()
+    assert s_data["current_streak"] >= 1
+    today_rec = s_data["daily_records"][-1]
+    assert today_rec["is_today"] is True
+    assert today_rec["active"] is True
+    assert today_rec["hours"] > 0
+    assert today_rec["tasks_completed"] == 2
+
+    overview = await client.get("/api/v1/analytics/overview", headers=headers)
+    assert overview.status_code == 200
+    assert overview.json()["streak_days"] >= 1
+
+    sess_stats = await client.get("/api/v1/sessions/stats", headers=headers)
+    assert sess_stats.status_code == 200
+    assert sess_stats.json()["current_streak_days"] >= 1

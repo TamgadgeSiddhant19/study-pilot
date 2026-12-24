@@ -20,6 +20,7 @@ interface CalendarDay {
   isCurrentMonth: boolean;
   isStreak: boolean;
   hours: number;
+  tasksCompleted: number;
   isToday: boolean;
   isFuture: boolean;
 }
@@ -36,8 +37,10 @@ export function StreakCalendarPopover() {
   const [hoveredDay, setHoveredDay] = useState<{
     date: string;
     hours: number;
+    tasksCompleted: number;
     isStreak: boolean;
   } | null>(null);
+  const [streakNotice, setStreakNotice] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   // Month navigation: default to current month
@@ -51,8 +54,10 @@ export function StreakCalendarPopover() {
     try {
       const data = await getStreakData();
       setStreakData(data);
+      return data;
     } catch (err) {
       console.error("Failed to load streak data:", err);
+      return null;
     }
   };
 
@@ -63,6 +68,41 @@ export function StreakCalendarPopover() {
     if (isAuthenticated) {
       loadData();
     }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const handleSync = () => {
+      loadData();
+    };
+    const handleCelebration = async () => {
+      const latest = await loadData();
+      const days = latest?.current_streak ?? 1;
+      const msg = `All tasks completed! Your study streak is now ${days} ${days === 1 ? "day" : "days"} and added to your calendar.`;
+      setStreakNotice(msg);
+      if (noticeTimer) clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => setStreakNotice(null), 6000);
+
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+        try {
+          new Notification("🔥 Study Streak Updated!", { body: msg });
+        } catch {}
+      }
+    };
+
+    window.addEventListener("studypilot-data-changed", handleSync);
+    window.addEventListener("task-created", handleSync);
+    window.addEventListener("studypilot-user-changed", handleSync);
+    window.addEventListener("studypilot-streak-celebration", handleCelebration);
+    return () => {
+      if (noticeTimer) clearTimeout(noticeTimer);
+      window.removeEventListener("studypilot-data-changed", handleSync);
+      window.removeEventListener("task-created", handleSync);
+      window.removeEventListener("studypilot-user-changed", handleSync);
+      window.removeEventListener("studypilot-streak-celebration", handleCelebration);
+    };
   }, [isAuthenticated]);
 
   // Close on outside click
@@ -86,10 +126,13 @@ export function StreakCalendarPopover() {
 
   // Map of daily records keyed by ISO date YYYY-MM-DD
   const recordsMap = useMemo(() => {
-    const map = new Map<string, number>();
+    const map = new Map<string, { hours: number; tasksCompleted: number }>();
     if (streakData?.daily_records) {
       for (const rec of streakData.daily_records) {
-        map.set(rec.date, rec.hours);
+        map.set(rec.date, {
+          hours: rec.hours,
+          tasksCompleted: rec.tasks_completed ?? 0,
+        });
       }
     }
     return map;
@@ -128,7 +171,9 @@ export function StreakCalendarPopover() {
       const dNum = prevMonthLastDay - i;
       const prevDate = new Date(currentYear, currentMonth - 1, dNum);
       const iso = prevDate.toISOString().split("T")[0];
-      const hours = recordsMap.get(iso) || 0;
+      const rec = recordsMap.get(iso);
+      const hours = rec?.hours || 0;
+      const tasksCompleted = rec?.tasksCompleted || 0;
       allDays.push({
         dayNumber: dNum,
         dateStr: prevDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
@@ -136,6 +181,7 @@ export function StreakCalendarPopover() {
         isCurrentMonth: false,
         isStreak: false,
         hours,
+        tasksCompleted,
         isToday: iso === todayISO,
         isFuture: prevDate > today,
       });
@@ -145,7 +191,9 @@ export function StreakCalendarPopover() {
     for (let d = 1; d <= totalDaysInMonth; d++) {
       const thisDate = new Date(currentYear, currentMonth, d);
       const iso = thisDate.toISOString().split("T")[0];
-      const hours = recordsMap.get(iso) || 0;
+      const rec = recordsMap.get(iso);
+      const hours = rec?.hours || 0;
+      const tasksCompleted = rec?.tasksCompleted || 0;
       const isToday = iso === todayISO;
       const isFuture = thisDate > today;
 
@@ -166,6 +214,7 @@ export function StreakCalendarPopover() {
         isCurrentMonth: true,
         isStreak,
         hours,
+        tasksCompleted,
         isToday,
         isFuture,
       });
@@ -183,6 +232,7 @@ export function StreakCalendarPopover() {
         isCurrentMonth: false,
         isStreak: false,
         hours: 0,
+        tasksCompleted: 0,
         isToday: false,
         isFuture: true,
       });
@@ -208,13 +258,13 @@ export function StreakCalendarPopover() {
     if (day.isFuture) {
       return "bg-slate-50 dark:bg-white/[0.02] text-slate-400 dark:text-slate-600 border border-slate-100 dark:border-white/5";
     }
-    if (day.hours === 0) {
+    if (day.hours === 0 && day.tasksCompleted === 0) {
       return "bg-slate-100 dark:bg-white/5 text-slate-400 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-white/10";
     }
-    if (day.hours < 2.0) {
+    if (day.hours < 2.0 && day.tasksCompleted < 3) {
       return "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 font-semibold hover:ring-1 hover:ring-emerald-400";
     }
-    if (day.hours < 3.5) {
+    if (day.hours < 3.5 && day.tasksCompleted < 5) {
       return "bg-emerald-200 dark:bg-emerald-700/80 text-emerald-950 dark:text-white font-bold hover:ring-1 hover:ring-emerald-400";
     }
     return "bg-emerald-500 dark:bg-emerald-500 text-white font-bold shadow-xs hover:bg-emerald-600";
@@ -351,6 +401,7 @@ export function StreakCalendarPopover() {
                           setHoveredDay({
                             date: day.dateStr,
                             hours: day.hours,
+                            tasksCompleted: day.tasksCompleted,
                             isStreak: day.isStreak,
                           })
                         }
@@ -397,18 +448,29 @@ export function StreakCalendarPopover() {
                           setHoveredDay({
                             date: day.dateStr,
                             hours: day.hours,
+                            tasksCompleted: day.tasksCompleted,
                             isStreak: day.isStreak,
                           })
                         }
                         onMouseLeave={() => setHoveredDay(null)}
+                        title={
+                          day.isCurrentMonth && !day.isFuture
+                            ? `${day.dateStr}: ${day.tasksCompleted} ${day.tasksCompleted === 1 ? "task" : "tasks"} · ${day.hours}h`
+                            : undefined
+                        }
                         className="h-8 flex items-center justify-center relative"
                       >
                         <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center text-[11px] transition-all cursor-pointer ${heatStyle} ${
+                          className={`relative w-7 h-7 rounded-lg flex items-center justify-center text-[11px] transition-all cursor-pointer ${heatStyle} ${
                             day.isToday ? "ring-2 ring-primary ring-offset-1 dark:ring-offset-[#16181d]" : ""
                           } ${isHovered ? "scale-110 z-10 shadow-sm" : ""}`}
                         >
                           {day.dayNumber}
+                          {day.isCurrentMonth && day.tasksCompleted > 0 && (
+                            <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-violet-600 text-white text-[8px] font-bold flex items-center justify-center leading-none shadow-xs ring-1 ring-white dark:ring-[#16181d]">
+                              {day.tasksCompleted}
+                            </span>
+                          )}
                         </div>
                       </div>
                     );
@@ -447,14 +509,21 @@ export function StreakCalendarPopover() {
                     You are on a <strong className="text-slate-900 dark:text-white font-bold">{streakDays}-day streak</strong>
                     {hoveredDay ? (
                       <span className="text-emerald-600 dark:text-amber-400 ml-1 font-mono font-semibold">
-                        ({hoveredDay.date}: {hoveredDay.hours}h)
+                        ({hoveredDay.date}: {hoveredDay.tasksCompleted} {hoveredDay.tasksCompleted === 1 ? "task" : "tasks"} · {hoveredDay.hours}h)
                       </span>
                     ) : null}
                   </>
                 ) : (
-                  <span className="text-slate-500 dark:text-slate-400">
-                    No active streak yet · Log a study session today to start your streak!
-                  </span>
+                  <>
+                    <span className="text-slate-500 dark:text-slate-400">
+                      No active streak yet · Complete all tasks or log a study session today!
+                    </span>
+                    {hoveredDay && hoveredDay.tasksCompleted > 0 ? (
+                      <span className="text-emerald-600 dark:text-amber-400 ml-1 font-mono font-semibold">
+                        ({hoveredDay.date}: {hoveredDay.tasksCompleted} {hoveredDay.tasksCompleted === 1 ? "task" : "tasks"})
+                      </span>
+                    ) : null}
+                  </>
                 )}
               </span>
             </div>
@@ -475,6 +544,36 @@ export function StreakCalendarPopover() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {streakNotice && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-slate-900 dark:bg-[#14182a] text-white border border-amber-400/40 shadow-2xl p-4 flex items-start gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200">
+          <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center flex-shrink-0">
+            <Flame className="w-4 h-4 fill-amber-400/30" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="text-xs font-bold text-amber-300">Study Streak Updated!</div>
+            <p className="text-[11px] text-slate-200 leading-relaxed">{streakNotice}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setStreakNotice(null);
+                setIsOpen(true);
+              }}
+              className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 underline cursor-pointer"
+            >
+              View Streak Calendar
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStreakNotice(null)}
+            className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+            aria-label="Dismiss notification"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>

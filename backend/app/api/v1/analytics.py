@@ -14,6 +14,84 @@ from app.models.leetcode import LeetCodeProblem
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
 
+async def get_user_active_study_days(
+    db: AsyncSession,
+    user_id: int,
+    now: datetime,
+    days_back: int = 60,
+) -> dict:
+    """
+    Build a map of YYYY-MM-DD -> study hours from:
+    1. Completed non-break StudySessions.
+    2. Days where the user completed tasks and had no remaining incomplete tasks
+       (including today when all tasks are completed).
+    """
+    today = now.date()
+    cutoff = now - timedelta(days=days_back)
+    active_days: dict = {}
+
+    stmt = (
+        select(
+            func.date(StudySession.created_at).label("session_date"),
+            func.sum(StudySession.duration_minutes).label("total_mins"),
+        )
+        .where(
+            StudySession.user_id == user_id,
+            StudySession.created_at >= cutoff,
+            StudySession.completed == True,
+            StudySession.session_type.notin_(["short_break", "long_break"]),
+        )
+        .group_by(func.date(StudySession.created_at))
+    )
+    for r in (await db.execute(stmt)).all():
+        active_days[str(r.session_date)] = round((r.total_mins or 0) / 60.0, 1)
+
+    task_agg = (
+        await db.execute(
+            select(
+                func.count(Task.id).label("total"),
+                func.coalesce(func.sum(case((Task.completed == True, 1), else_=0)), 0).label("done"),
+                func.min(case((Task.completed == False, func.date(Task.created_at)), else_=None)).label("earliest_pending"),
+            ).where(Task.user_id == user_id)
+        )
+    ).one()
+
+    tasks_total = int(task_agg.total or 0)
+    tasks_done = int(task_agg.done or 0)
+    earliest_pending = str(task_agg.earliest_pending) if task_agg.earliest_pending else None
+
+    if tasks_total > 0:
+        completed_task_rows = (
+            await db.execute(
+                select(
+                    func.date(Task.completed_at).label("done_date"),
+                    func.coalesce(func.sum(Task.estimated_minutes), 0).label("est_mins"),
+                )
+                .where(
+                    Task.user_id == user_id,
+                    Task.completed == True,
+                    Task.completed_at.isnot(None),
+                    Task.completed_at >= cutoff,
+                )
+                .group_by(func.date(Task.completed_at))
+            )
+        ).all()
+
+        for row in completed_task_rows:
+            d_str = str(row.done_date)
+            if earliest_pending is None or d_str < earliest_pending:
+                task_hours = max(round((row.est_mins or 0) / 60.0, 1), 0.5)
+                active_days[d_str] = max(active_days.get(d_str, 0.0), task_hours)
+
+        # If all tasks are completed right now, ensure today is marked active even if
+        # tasks were completed without a completed_at timestamp.
+        if tasks_done == tasks_total:
+            today_str = today.isoformat()
+            active_days[today_str] = max(active_days.get(today_str, 0.0), 0.5)
+
+    return active_days
+
+
 def _calculate_user_streak(real_sessions: dict, today) -> int:
     """Calculate consecutive active study days leading up to today or yesterday."""
     today_str = today.isoformat()
@@ -52,26 +130,29 @@ async def get_user_streak(
     now = datetime.now(timezone.utc)
     today = now.date()
 
-    # Query real sessions strictly for this user over the past 60 days
+    # Query real sessions and all-tasks-completed days strictly for this user
     real_sessions = {}
+    tasks_by_date: dict = {}
     if current_user:
+        real_sessions = await get_user_active_study_days(db, current_user.id, now, days_back=60)
         sixty_days_ago = now - timedelta(days=60)
-        stmt = (
-            select(
-                func.date(StudySession.created_at).label("session_date"),
-                func.sum(StudySession.duration_minutes).label("total_mins")
+        task_rows = (
+            await db.execute(
+                select(
+                    func.date(Task.completed_at).label("done_date"),
+                    func.count(Task.id).label("cnt"),
+                )
+                .where(
+                    Task.user_id == current_user.id,
+                    Task.completed == True,
+                    Task.completed_at.isnot(None),
+                    Task.completed_at >= sixty_days_ago,
+                )
+                .group_by(func.date(Task.completed_at))
             )
-            .where(
-                StudySession.user_id == current_user.id,
-                StudySession.created_at >= sixty_days_ago,
-                StudySession.completed == True,
-                StudySession.session_type.notin_(["short_break", "long_break"]),
-            )
-            .group_by(func.date(StudySession.created_at))
-        )
-        rows = (await db.execute(stmt)).all()
-        for r in rows:
-            real_sessions[str(r.session_date)] = round(r.total_mins / 60.0, 1)
+        ).all()
+        for tr in task_rows:
+            tasks_by_date[str(tr.done_date)] = int(tr.cnt or 0)
 
     current_streak = _calculate_user_streak(real_sessions, today)
 
@@ -94,6 +175,7 @@ async def get_user_streak(
         d = today - timedelta(days=i)
         d_str = d.isoformat()
         hours = real_sessions.get(d_str, 0.0)
+        tasks_completed = tasks_by_date.get(d_str, 0)
 
         daily_records.append({
             "date": d_str,
@@ -101,6 +183,7 @@ async def get_user_streak(
             "day_of_month": d.day,
             "month_name": d.strftime("%b"),
             "hours": hours,
+            "tasks_completed": tasks_completed,
             "active": hours > 0,
             "is_today": i == 0,
         })
@@ -171,25 +254,8 @@ async def get_overview_dashboard(
         tasks_total = int(task_agg.total or 0)
         tasks_done = int(task_agg.done or 0)
 
-        # Query past 60 days sessions for accurate streak
-        sixty_days_ago = now - timedelta(days=60)
-        stmt = (
-            select(
-                func.date(StudySession.created_at).label("session_date"),
-                func.sum(StudySession.duration_minutes).label("total_mins")
-            )
-            .where(
-                StudySession.user_id == user_id,
-                StudySession.created_at >= sixty_days_ago,
-                StudySession.completed == True,
-                StudySession.session_type.notin_(["short_break", "long_break"]),
-            )
-            .group_by(func.date(StudySession.created_at))
-        )
-        rows = (await db.execute(stmt)).all()
-        for r in rows:
-            real_sessions[str(r.session_date)] = round(r.total_mins / 60.0, 1)
-
+        # Query past 60 days active study days (sessions + all-tasks-completed days) for accurate streak
+        real_sessions = await get_user_active_study_days(db, user_id, now, days_back=60)
         streak_days = _calculate_user_streak(real_sessions, today)
 
         # 5. User-specific LeetCode problems (single aggregated query)

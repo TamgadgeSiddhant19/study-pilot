@@ -296,6 +296,7 @@ export interface DailyStreakRecord {
   day_of_month: number;
   month_name: string;
   hours: number;
+  tasks_completed?: number;
   active: boolean;
   is_today: boolean;
 }

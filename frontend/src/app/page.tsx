@@ -143,11 +143,14 @@ export default function HomePage() {
 
   const handleToggleTask = async (task: Task) => {
     const newCompleted = !task.completed;
-    const newStatus = newCompleted ? "completed" : "todo";
-
-    setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, completed: newCompleted, status: newStatus } : t))
+    const newStatus: Task["status"] = newCompleted ? "completed" : "todo";
+    const updatedTasks = tasks.map((t) =>
+      t.id === task.id ? { ...t, completed: newCompleted, status: newStatus } : t
     );
+    const allCompletedNow =
+      newCompleted && updatedTasks.length > 0 && updatedTasks.every((t) => t.completed);
+
+    setTasks(updatedTasks);
 
     try {
       skipNextSyncRef.current = true;
@@ -156,8 +159,15 @@ export default function HomePage() {
         status: newStatus,
         completed_at: newCompleted ? new Date().toISOString() : undefined,
       });
-      const updatedOverview = await getOverviewAnalytics().catch(() => null);
+      const [updatedOverview, updatedStreak] = await Promise.all([
+        getOverviewAnalytics().catch(() => null),
+        allCompletedNow ? getStreakData().catch(() => null) : Promise.resolve(null),
+      ]);
       if (updatedOverview) setOverview(updatedOverview);
+      if (updatedStreak) setStreakData(updatedStreak);
+      if (allCompletedNow && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("studypilot-streak-celebration"));
+      }
     } catch (err) {
       skipNextSyncRef.current = false;
       console.error("Failed to update task:", err);
