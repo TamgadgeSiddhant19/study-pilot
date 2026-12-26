@@ -87,6 +87,7 @@ async function fetchJSON<T>(
 
   try {
     const res = await fetch(url, {
+      cache: "no-store",
       credentials: "include",
       ...options,
       signal: options?.signal ?? controller.signal,

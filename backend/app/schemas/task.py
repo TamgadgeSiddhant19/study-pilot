@@ -12,7 +12,6 @@ class TaskBase(BaseModel):
     estimated_minutes: int = Field(default=30, ge=1, le=1440, description="Estimated duration in minutes (1 - 1440)")
     due_date: Optional[str] = Field(default=None, max_length=50)
     roadmap_topic_id: Optional[int] = None
-    user_id: Optional[int] = None
 
 
 class TaskCreate(TaskBase):
@@ -30,7 +29,6 @@ class TaskUpdate(BaseModel):
     actual_minutes: Optional[int] = Field(default=None, ge=0)
     due_date: Optional[str] = Field(default=None, max_length=50)
     roadmap_topic_id: Optional[int] = None
-    user_id: Optional[int] = None
 
 
 class TaskResponse(TaskBase):

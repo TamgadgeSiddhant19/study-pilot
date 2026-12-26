@@ -143,6 +143,7 @@ export default function StudyPlanPage() {
 
   // Immediate toggle task completion
   const handleToggleTask = async (task: Task) => {
+    const previousTasks = tasks;
     const newCompleted = !task.completed;
     const newStatus: Task["status"] = newCompleted ? "completed" : "todo";
     const updatedTasks = tasks.map((t) =>
@@ -155,17 +156,18 @@ export default function StudyPlanPage() {
     setTasks(updatedTasks);
 
     try {
-      await updateTask(task.id, {
+      const savedTask = await updateTask(task.id, {
         completed: newCompleted,
         status: newStatus,
         completed_at: newCompleted ? new Date().toISOString() : undefined,
       });
+      setTasks((prev) => prev.map((t) => (t.id === savedTask.id ? savedTask : t)));
       if (allCompletedNow && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("studypilot-streak-celebration"));
       }
     } catch (err) {
-      console.error("Failed to update task:", err);
-      loadTasks();
+      setTasks(previousTasks);
+      console.error("Failed to toggle task:", err);
     }
   };
 

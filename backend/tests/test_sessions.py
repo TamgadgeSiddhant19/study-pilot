@@ -181,3 +181,65 @@ async def test_all_tasks_completed_counts_toward_streak_and_calendar(client: Asy
     sess_stats = await client.get("/api/v1/sessions/stats", headers=headers)
     assert sess_stats.status_code == 200
     assert sess_stats.json()["current_streak_days"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_task_completion_persists_across_logout_and_login(client: AsyncClient):
+    """Completed tasks and progress must remain persisted after logout and re-login."""
+    email = "persist_task_user@example.com"
+    password = "Password123!"
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": password,
+            "full_name": "Persist User",
+            "account_type": "student",
+        },
+    )
+    assert reg.status_code == 201
+    token1 = reg.json()["access_token"]
+    h1 = {"Authorization": f"Bearer {token1}"}
+
+    created = await client.post(
+        "/api/v1/tasks",
+        json={"title": "Verify DB Persistence", "subject": "Backend", "estimated_minutes": 30},
+        headers=h1,
+    )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    patched = await client.patch(
+        f"/api/v1/tasks/{task_id}",
+        json={"completed": True, "status": "completed"},
+        headers=h1,
+    )
+    assert patched.status_code == 200
+    assert patched.json()["completed"] is True
+    assert patched.json()["status"] == "completed"
+
+    # Simulate logout
+    logout_res = await client.post("/api/v1/auth/logout", headers=h1)
+    assert logout_res.status_code == 200
+
+    # Simulate fresh login
+    login_res = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert login_res.status_code == 200
+    token2 = login_res.json()["access_token"]
+    h2 = {"Authorization": f"Bearer {token2}"}
+
+    tasks_res = await client.get("/api/v1/tasks", headers=h2)
+    assert tasks_res.status_code == 200
+    tasks = tasks_res.json()
+    assert len(tasks) == 1
+    assert tasks[0]["id"] == task_id
+    assert tasks[0]["completed"] is True
+    assert tasks[0]["status"] == "completed"
+    assert tasks[0]["completed_at"] is not None
+
+    overview_res = await client.get("/api/v1/analytics/overview", headers=h2)
+    assert overview_res.status_code == 200
+    ov = overview_res.json()
+    assert ov["milestones_completed"] == 1
+    assert ov["milestones_total"] == 1
+    assert ov["streak_days"] >= 1

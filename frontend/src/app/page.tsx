@@ -142,6 +142,7 @@ export default function HomePage() {
   const completedCount = useMemo(() => tasks.filter((t) => t.completed).length, [tasks]);
 
   const handleToggleTask = async (task: Task) => {
+    const previousTasks = tasks;
     const newCompleted = !task.completed;
     const newStatus: Task["status"] = newCompleted ? "completed" : "todo";
     const updatedTasks = tasks.map((t) =>
@@ -154,11 +155,12 @@ export default function HomePage() {
 
     try {
       skipNextSyncRef.current = true;
-      await updateTask(task.id, {
+      const savedTask = await updateTask(task.id, {
         completed: newCompleted,
         status: newStatus,
         completed_at: newCompleted ? new Date().toISOString() : undefined,
       });
+      setTasks((prev) => prev.map((t) => (t.id === savedTask.id ? savedTask : t)));
       const [updatedOverview, updatedStreak] = await Promise.all([
         getOverviewAnalytics().catch(() => null),
         allCompletedNow ? getStreakData().catch(() => null) : Promise.resolve(null),
@@ -170,8 +172,13 @@ export default function HomePage() {
       }
     } catch (err) {
       skipNextSyncRef.current = false;
+      setTasks(previousTasks);
+      setLoadError(
+        err instanceof Error
+          ? `Could not save task status: ${err.message}`
+          : "Could not save task status. Please try again."
+      );
       console.error("Failed to update task:", err);
-      loadData();
     }
   };
 
